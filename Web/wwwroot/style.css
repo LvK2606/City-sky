@@ -2,3 +2,9 @@
 #quest{position:absolute;top:82px;left:12px;max-width:250px;padding:12px 40px 12px 12px;background:rgba(18,33,46,.92);border:1px solid #c3a76b88;border-radius:12px;z-index:2}#quest[hidden]{display:none}#quest small{color:#efc875;font-weight:700;letter-spacing:.08em}#quest strong{display:block;margin:5px 0}#quest p{font-size:12px;color:#cddde4;margin:4px 0}#skipQuest{position:absolute;right:5px;top:5px;min-height:30px;padding:4px 9px}@media(max-width:650px){#quest{top:100px;max-width:185px}}
 
 #benchStatus{position:absolute;top:76px;left:50%;transform:translateX(-50%);z-index:5;background:#182d3b;padding:9px 15px;border-radius:9px;white-space:nowrap}#benchStatus[hidden]{display:none}
+
+/* Keep the menu reachable on short landscape screens; tools remain horizontally scrollable. */
+header>div:first-child{flex:0 0 auto}header #stats{min-width:0;overflow-wrap:anywhere}header .actions{min-width:0}header .actions button{flex:0 0 auto}
+@media(max-width:900px) and (orientation:landscape){header{gap:5px;padding:5px 7px;flex-wrap:nowrap}header strong{font-size:12px}header small{display:none}header #stats{font-size:10px;order:0;width:auto;flex:1 1 0}header .actions{flex:0 0 auto;gap:3px}header .actions button{font-size:11px;padding:5px 6px;min-height:33px}header #menu{order:-1}aside{top:59px;max-height:calc(100dvh - 135px)}}
+@media(max-width:650px){header .actions{max-width:100%;flex:0 1 auto}header #menu{order:-1}}
+@media(max-width:650px) and (orientation:landscape){header .actions{max-width:67%;flex:0 1 auto}}
