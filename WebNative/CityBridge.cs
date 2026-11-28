@@ -14,7 +14,7 @@ public sealed class CityBridge {
     [JSInvokable] public void Overlay(bool enabled){overlay=enabled;visible.Clear();}
     [JSInvokable] public int[] Preview(){WorldTerrain.Use(MapSpec.Classic);city=XCityPreviewCity.Create();visible.Clear();return new[]{256,256};}
     [JSInvokable] public bool Bridge(int x,int z,int tx,int tz)=>BridgeTyped(x,z,tx,tz,0);
-    [JSInvokable] public bool BridgeTyped(int x,int z,int tx,int tz,int road)=>Inside(x,z)&&Inside(tx,tz)&&Enum.IsDefined(typeof(RoadType),road)&&city.TryBuildBridge(x,z,tx,tz,(RoadType)road);
+    [JSInvokable] public bool BridgeTyped(int x,int z,int tx,int tz,int road)=>Inside(x,z)&&Inside(tx,tz)&&(road>=0&&road<=3)&&city.TryBuildBridge(x,z,tx,tz,(RoadType)road);
     [JSInvokable] public void Funding(int service,int rate){if(Enum.IsDefined(typeof(BudgetService),service))city.SetFunding((BudgetService)service,rate);}
     [JSInvokable] public void ResetView()=>visible.Clear();
     [JSInvokable] public string TerrainAtlas(){
@@ -61,7 +61,7 @@ public sealed class CityBridge {
     [JSInvokable] public bool Build(int x,int z,int type,int model)=>Inside(x,z)&&Enum.IsDefined(typeof(CellType),type)&&Enum.IsDefined(typeof(BuildingModel),model)&&city.TrySetCell(x,z,(CellType)type,(BuildingModel)model);
     [JSInvokable] public bool BuildRoad(int x,int z,int tx,int tz)=>BuildRoadTyped(x,z,tx,tz,0);
     [JSInvokable] public bool BuildRoadTyped(int x,int z,int tx,int tz,int road){
-        if(!Inside(x,z)||!Inside(tx,tz)||!Enum.IsDefined(typeof(RoadType),road))return false;
+        if(!Inside(x,z)||!Inside(tx,tz)||!(road>=0&&road<=3))return false;
         var points=new List<(int X,int Z)>();int dx=Math.Sign(tx-x),dz=Math.Sign(tz-z);
         for(int a=x;;a+=dx){points.Add((a,z));if(a==tx)break;}
         for(int a=z;a!=tz;){a+=dz;points.Add((tx,a));}

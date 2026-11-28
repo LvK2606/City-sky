@@ -19,3 +19,5 @@ Mobile boot recovery: explicit startup overlay before any JS/WASM, retry with in
 
 
 Upstream parity candidate (2026-11-28): imports source core/schema 16, original road types, terrace and coast mesh methods, save import/export. Browser/physical APK comparison not yet certified. Keep Babylon.js because this existing project already implements the hybrid architecture; no Unity runtime required.
+
+Candidate adds procedural WebAudio (explicit mute/unmute), schema-16 save import (raw or native envelope), road-type browser test and frame/interop percentile telemetry. Moving traffic is still a simplified route visualization, not native vehicle logic. FPS from software Chromium is diagnostic only.
