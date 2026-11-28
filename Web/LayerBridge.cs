@@ -12,7 +12,7 @@ public static partial class Bridge {
  for(int x=cx*8;x<cx*8+8;x++)for(int z=cz*8;z<cz*8+8;z++){
  ground.Cell(x,z,lod==0);var cell=city.GetCell(x,z);
  if(cell.Type==CellType.Empty||cell.Type==CellType.Road||!WorldTerrain.IsLand(x,z)||construction?.IsSiteActive(x,z)==true)continue;
- var center=new Vector3((x+.5f)*4,WorldTerrain.SurfaceY(x,z),(z+.5f)*4);int turn=Turn(x,z,cell);
+ var center=new Vector3((x+.5f)*4,0f,(z+.5f)*4);int turn=Turn(x,z,cell);
  if(cell.Level<=0&&cell.Type>=CellType.Residential&&cell.Type<=CellType.Industrial)BuildingMeshFactory.BuildGroundwork(arch,x,z,cell.Type,turn,center);
  else if(lod==0)BuildingMeshFactory.Build(arch,x,z,cell,turn,center);else BuildingMeshFactory.BuildOverview(arch,cell,turn,center);
  }}

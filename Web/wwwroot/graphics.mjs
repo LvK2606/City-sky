@@ -7,25 +7,26 @@ return {night,dir:[-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)
 const noise=`float hash2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float noise2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash2(i),hash2(i+vec2(1.,0.)),f.x),mix(hash2(i+vec2(0.,1.)),hash2(i+vec2(1.)),f.x),f.y);}`;
 const shared=`precision highp float; varying vec3 p; uniform float time,night,quality; uniform vec3 eye,horizon,zenith,deep,shallow,sunDir,sunColor,ambientColor; uniform vec4 glow;`;
 const vert=`precision highp float; attribute vec3 position; uniform mat4 worldViewProjection,world; varying vec3 p; void main(){p=(world*vec4(position,1.)).xyz;gl_Position=worldViewProjection*vec4(position,1.);}`;
-const waterFrag=shared+`uniform sampler2D shoreTex;`+noise+`
-void main(){float shore=texture2D(shoreTex,clamp(p.xz/2048.,0.,1.)).r;vec3 v=normalize(eye-p);float dist=length(eye-p);float fade=1.-smoothstep(65.,240.,dist),detail=1.-smoothstep(35.,150.,dist);
-vec3 col=deep;float lit=clamp(dot(vec3(0.,1.,0.),sunDir),0.,1.);
-if(quality<.5){col=deep*mix(1.,.62,night)*(ambientColor+sunColor*lit);}
-else if(quality<1.5){col=mix(deep,shallow,smoothstep(.05,.9,shore));col=mix(col,vec3(.86,.92,.94),smoothstep(.87,.985,shore)*(1.-night*.6)*.45);col*=mix(1.,.65,night)*(ambientColor+sunColor*lit);col=mix(col,mix(zenith,horizon,.68),pow(max(1.-max(v.y,0.),.0001),4.)*mix(.38,.24,night));}
-else{vec2 xz=p.xz;float warp=sin(xz.x*.14-xz.y*.11+time*.45)*.55;float p1=xz.x*.56+xz.y*.34+warp+time*1.15,p2=-xz.x*.44+xz.y*.78-warp*.7-time*.92;float dx=cos(p1)*.022-cos(p2)*.017,dz=cos(p1)*.013+cos(p2)*.028,wave=sin(p1)*.56+sin(p2)*.44;
-if(quality>=2.5){float p3=xz.x*1.48-xz.y*1.24+time*1.85;dx+=cos(p3)*.016*detail;dz-=cos(p3)*.014*detail;wave=wave*.8+sin(p3)*.2*detail;}
-float calm=mix(1.,.65,smoothstep(.65,.98,shore));vec3 n=normalize(vec3(dx*fade*calm,1.,dz*fade*calm));
-col=mix(deep,mix(deep,shallow,.42)+vec3(0.,.02,.02),smoothstep(.04,.52,shore));col=mix(col,shallow,smoothstep(.42,.94,shore));col+=vec3(.045,.075,.085)*smoothstep(.35,.95,wave)*fade*(1.-night);col=mix(col,col*vec3(.46,.52,.64),night);
-float fnoise=noise2(xz*.42+vec2(time*.14,-time*.11));float edge=smoothstep(.84,.965,shore+(fnoise-.5)*.09+wave*.022*fade);float lap=smoothstep(.45,.92,sin(shore*26.-time*2.+fnoise*3.14))*smoothstep(.60,.84,shore)*(1.-smoothstep(.84,.95,shore))*.36*fade;float foam=clamp(edge*.68+lap,0.,1.)*(1.-night*.62);col=mix(col,mix(vec3(.88,.94,.96),vec3(.48,.56,.68),night),foam);col*=ambientColor+sunColor*max(dot(n,sunDir),0.);
-float fres=.03+.97*pow(max(1.-max(dot(n,v),0.),.0001),4.);col=mix(col,mix(horizon,zenith,clamp(reflect(-v,n).y*1.35,0.,1.)),fres*mix(.54,.34,night)*(1.-foam*.72));
-float ndh=max(dot(n,normalize(sunDir+v)),.0001);col+=sunColor*(pow(ndh,28.)*.08+pow(ndh,quality>=2.5?160.:88.)*(quality>=2.5?.42:.28))*fade*(1.-night)*(1.-foam);
-if(night>.01){float coast=smoothstep(.16,.86,shore)*(1.-foam*.6),glint=smoothstep(.58,.94,noise2(xz*.55+n.xz*4.5+vec2(0.,time*.32)))*fade;col+=mix(vec3(.95,.68,.36),vec3(1.,.86,.62),glint)*(coast*.14+coast*glint*.3+fres*glint*.1)*night;}}
-col=mix(col,horizon,smoothstep(480.,2400.,dist));gl_FragColor=vec4(col,1.);}
-`;
-const skyFrag=shared+noise+`void main(){vec3 d=normalize(p-eye);float h=max(d.y,0.);vec3 c=mix(horizon,zenith,pow(h,.54));c=mix(c,horizon*.72,clamp(-d.y*4.5,0.,1.));if(quality>.5){float sd=max(dot(d,sunDir),0.),ss=max(sd,.0001);float up=smoothstep(-.12,.08,sunDir.y),tw=smoothstep(-.16,.06,sunDir.y)*(1.-smoothstep(.14,.46,sunDir.y));float az=pow(ss,2.2);c=mix(c,mix(vec3(.92,.44,.5),vec3(1.,.54,.28),clamp(az*.85+(1.-h)*.35,0.,1.)),clamp(tw*exp(-h*5.2)*(.42+.44*az),0.,1.));float band=smoothstep(0.,.08,h)*(1.-smoothstep(.12,.62,h));c=mix(c,glow.rgb,clamp((pow(ss,4.5)*(.35+.65*band)+pow(ss,36.)*smoothstep(0.,.04,h)*.72)*glow.a*up,0.,1.));c+=mix(vec3(1.,.96,.86),vec3(1.,.74,.46),tw)*smoothstep(.9986,.9996,sd)*smoothstep(0.,.03,h)*up*(1.-night)*1.15;
-if(night>.12&&h>.1){vec2 uv=vec2(atan(d.x,d.z)*38.,asin(h)*76.),cell=floor(uv);float r=hash2(cell);if(r>.972){vec2 j=(vec2(hash2(cell+17.3),hash2(cell+41.9))-.5)*.55;float star=1.-smoothstep(.04,.24,length(fract(uv)-.5-j));c+=mix(vec3(.76,.86,1.),vec3(1.,.92,.78),fract(r*19.))*star*(.68+.32*sin(time*(1.8+fract(r*37.)*2.6)+r*62.8))*smoothstep(.1,.38,h)*night*.72;}}
-if(quality>=1.5&&d.y>.015){vec2 uv=d.xz/(d.y+.24),w=vec2(time*.018,time*.009);float n=noise2(uv*.85+w)*.66+noise2(uv*1.95-w*.65+vec2(4.7,9.2))*.34;if(quality>=2.5)n=n*.82+noise2(uv*4.1+w*1.35+vec2(13.1,2.9))*.18;float m=smoothstep(.50,.80,n)*smoothstep(.015,.22,d.y)*(1.-smoothstep(.78,.99,d.y)*.35);vec3 cloud=mix(mix(vec3(.76,.82,.89),vec3(.98,.97,.95),smoothstep(.54,.82,n)),mix(vec3(.78,.46,.52),vec3(1.,.74,.50),clamp(sd*.8+.25,0.,1.)),tw*.85);cloud=mix(cloud,vec3(.18,.22,.32),night);c=mix(c,cloud,m*mix(.52,.28,night));}}
-gl_FragColor=vec4(c,1.);}`;
+const waterFrag=shared+`uniform sampler2D shoreTex;
+void main(){
+ vec3 viewVec=eye-p;float dist=length(viewVec);vec3 v=viewVec/max(dist,.0001);float lit=max(sunDir.y,0.);vec3 vertexLit=ambientColor+sunColor*lit;
+ vec3 col=deep;
+ if(quality<.5){col=deep*vertexLit;}
+ else{
+ float shore=texture2D(shoreTex,clamp(p.xz/2048.,0.,1.)).r;
+ if(quality<1.5)col=mix(deep,shallow,clamp(shore*1.35,0.,1.))*vertexLit;
+ else{float fade=1.-smoothstep(55.,210.,dist);vec2 xz=p.xz;float p1=xz.x*.72+xz.y*.41+time*1.45,p2=xz.x*-.58+xz.y*.96-time*1.18,p3=xz.x*.31-xz.y*1.12+time*1.68;
+ float dx=cos(p1)*.026-cos(p2)*.020+cos(p3)*.012,dz=cos(p1)*.015+cos(p2)*.032-cos(p3)*.022,wave=sin(p1)*.42+sin(p2)*.35+sin(p3)*.23;
+ if(quality>=2.5){float p4=xz.x*1.65-xz.y*1.45+time*2.25;dx+=cos(p4)*.022;dz-=cos(p4)*.019;wave=wave*.78+sin(p4)*.22;}
+ vec3 n=normalize(vec3(dx*fade,1.,dz*fade));col=mix(deep,shallow,smoothstep(.08,.88,shore));col+=vec3(.1,.14,.16)*smoothstep(.45,.95,wave)*fade*.03;
+ float foam=smoothstep(.86,.97,shore+wave*.035*fade)*(1.-night*.55);col=mix(col,vec3(.8,.88,.9),foam*.58);
+ col*=ambientColor+sunColor*max(dot(n,sunDir),0.);
+ float fres=pow(max(1.-max(dot(n,v),0.),.0001),3.8);col=mix(col,mix(zenith,horizon,.65),fres*(.42+.12*fade));
+ float spec=pow(max(dot(n,normalize(sunDir+v)),.0001),quality>=2.5?112.:64.)*fade;col+=sunColor*spec*.26;
+ col=mix(col,horizon,smoothstep(3100.,4650.,dist));}}
+ col=mix(col,horizon,smoothstep(480.,2400.,dist));gl_FragColor=vec4(col,1.);
+}`;
+const skyFrag=shared+noise+`void main(){vec3 d=normalize(p-eye);float h=clamp(d.y,0.,1.);vec3 c=mix(horizon,zenith,h>.0001?pow(h,.56):0.);float sunDot=clamp(dot(d,normalize(sunDir)),0.,1.),safeSunDot=max(sunDot,.0001);float band=smoothstep(0.,.10,h)*(1.-smoothstep(.10,.58,h));float halo=pow(safeSunDot,5.)*band+pow(safeSunDot,28.)*smoothstep(0.,.06,h)*.65;c=mix(c,glow.rgb,clamp(halo*glow.a,0.,1.));if(night>.15&&quality>=1.5&&h>.14){vec2 starGrid=floor(vec2(atan(d.x,d.z)*42.,asin(h)*84.));float rnd=hash2(starGrid);float mask=step(.992,rnd)*smoothstep(.14,.42,h);c+=vec3(.75,.84,1.)*mask*night*.55;}gl_FragColor=vec4(c,1.);}`;
 export function createAtmosphere(scene,water){const shaders=B.Effect.ShadersStore;shaders.cityWaterVertexShader=vert;shaders.cityWaterFragmentShader=waterFrag;shaders.citySkyVertexShader=vert;shaders.citySkyFragmentShader=skyFrag;const opt={attributes:['position'],uniforms:['world','worldViewProjection','time','night','quality','eye','horizon','zenith','deep','shallow','sunDir','sunColor','ambientColor','glow'],samplers:['shoreTex']};
 const wm=new B.ShaderMaterial('water',scene,{vertex:'cityWater',fragment:'cityWater'},opt);water.material=wm;
 const sky=B.MeshBuilder.CreateSphere('sky',{diameter:11000,segments:16,sideOrientation:B.Mesh.BACKSIDE},scene);sky.infiniteDistance=false;sky.isPickable=false;sky.alwaysSelectAsActiveMesh=true;sky.renderingGroupId=0;

@@ -33,8 +33,8 @@ namespace XCity {
   internal static int PickQuarterTurns(CitySimulation city,int x,int z){if(city.GetCell(x,z).Model==BuildingModel.Harbor&&CitySimulation.TryHarborFacing(x,z,out int t,out _,out _))return t;int[] dx={0,1,0,-1},dz={1,0,-1,0};for(int i=0;i<4;i++){int a=x+dx[i],b=z+dz[i];if(a>=0&&a<512&&b>=0&&b<512&&city.GetCell(a,b).Type==CellType.Road)return i;}return (int)(BuildingMeshFactory.Hash(x,z,99)&3u);}
  }
  internal static partial class CityChunkRenderer {
- internal static void ApplyRoadGrade(CitySimulation city,UnityEngine.Vector2Int cell,float cellSize,ref UnityEngine.Vector3 position,ref UnityEngine.Vector3 tangent){
- if(!city.TryGetBridgeProfile(cell.x,cell.y,out BridgeProfile bridge)){RoadGrade grade=city.GetRoadGrade(cell.x,cell.y);float u=position.x/cellSize-cell.x-.5f,v=position.z/cellSize-cell.y-.5f,surface=grade.Sample(u,v);position.y+=surface;if(grade.IsRamp){const float step=.01f;float ahead=grade.Sample(u+tangent.x*step,v+tangent.z*step);tangent.y+=(ahead-surface)/(cellSize*step);}return;}bool xAxis=bridge.Axis==CitySimulation.BridgeAlongX;float progress=Math.Clamp(xAxis?position.x/cellSize-cell.x:position.z/cellSize-cell.y,0,1);position.y+=bridge.HeightAt(progress);tangent.y+=(xAxis?tangent.x:tangent.z)*bridge.SlopeAt(progress)/cellSize;
+ internal static void ApplyBridgeGrade(CitySimulation city,UnityEngine.Vector2Int cell,float cellSize,ref UnityEngine.Vector3 position,ref UnityEngine.Vector3 tangent){
+ if(!city.TryGetBridgeProfile(cell.x,cell.y,out BridgeProfile bridge))return;bool xAxis=bridge.Axis==CitySimulation.BridgeAlongX;float progress=Math.Clamp(xAxis?position.x/cellSize-cell.x:position.z/cellSize-cell.y,0,1);position.y+=bridge.HeightAt(progress);tangent.y+=(xAxis?tangent.x:tangent.z)*bridge.SlopeAt(progress)/cellSize;
  }
  }
 }

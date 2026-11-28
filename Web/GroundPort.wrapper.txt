@@ -5,17 +5,11 @@ private readonly bool _infoView;
 public GroundPort(CitySimulation city,MeshBuilder target,bool info=false,MeshBuilder props=null){_city=city;_surface=target;_props=props??target;_infoView=info;}
 public static Color32 Natural(int x,int z)=>GetNaturalGroundColor(x,z);
 public void Cell(int x,int z,bool full){
- var cell=_city.GetCell(x,z);float elevation=WorldTerrain.SurfaceY(x,z);var center=new Vector3((x+.5f)*4,elevation,(z+.5f)*4);
- _surface.SetFrame(center,0);if(full)_props.SetFrame(center,0);AddFreshWater(_surface,x,z,elevation);
- if(_city.TryGetBridgeProfile(x,z,out BridgeProfile bridge)){
- center.y=0;AddBridge(center,bridge,full,full,x,z);AddRoadDetails(_surface,center,x,z,cell,bridge);
- if(full&&cell.RoadType==RoadType.Boulevard)AddBoulevardTrees(center,default,x,z,bridge);return;}
+ var cell=_city.GetCell(x,z);var center=new Vector3((x+.5f)*4,0,(z+.5f)*4);
+ _surface.SetFrame(center,0);if(full)_props.SetFrame(center,0);
+ if(_city.TryGetBridgeProfile(x,z,out BridgeProfile bridge)){AddBridge(center,bridge,full,full,x,z);return;}
  if(!WorldTerrain.IsLand(x,z))return;
- var grade=_city.GetRoadGrade(x,z);var cliff=new SoftCliff(x,z);AddCoast(x,z,cell.Type);
- if(cell.Type==CellType.Road){
- if(grade.IsRamp||cliff.Active){AddRamp(_surface,grade,cliff,x,z);if(full&&!grade.IsRamp&&cell.RoadType!=RoadType.Boulevard)AddStreetScenery(center,x,z,4*.39f);}
- else if(full)AddStreet(center,x,z,cell.RoadType!=RoadType.Boulevard);else AddOverviewStreet(center,x,z);
- AddRoadDetails(_surface,center,x,z,cell);
- if(full&&cell.RoadType==RoadType.Boulevard)AddBoulevardTrees(center,grade,x,z);
- }else AddLot(cell,x,z,full,full,cliff);
+ AddCoast(x,z,cell.Type);
+ if(cell.Type==CellType.Road){if(full)AddStreet(center,x,z,true);else AddOverviewStreet(center,x,z);}
+ else AddLot(cell,x,z,full,full);
 }
