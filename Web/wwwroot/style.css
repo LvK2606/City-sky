@@ -8,3 +8,5 @@ header>div:first-child{flex:0 0 auto}header #stats{min-width:0;overflow-wrap:any
 @media(max-width:900px) and (orientation:landscape){header{gap:5px;padding:5px 7px;flex-wrap:nowrap}header strong{font-size:12px}header small{display:none}header #stats{font-size:10px;order:0;width:auto;flex:1 1 0}header .actions{flex:0 0 auto;gap:3px}header .actions button{font-size:11px;padding:5px 6px;min-height:33px}header #menu{order:-1}aside{top:59px;max-height:calc(100dvh - 135px)}}
 @media(max-width:650px){header .actions{max-width:100%;flex:0 1 auto}header #menu{order:-1}}
 @media(max-width:650px) and (orientation:landscape){header .actions{max-width:67%;flex:0 1 auto}}
+
+.boot-error{max-width:560px;overflow-wrap:anywhere}.boot-error button{margin:4px}
