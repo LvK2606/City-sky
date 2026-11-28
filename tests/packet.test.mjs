@@ -4,3 +4,5 @@ test('invalid packet rejected',()=>assert.throws(()=>decodeChunk(new Uint8Array(
 import {decodeDynamic,decodeLayers} from '../Web/wwwroot/dynamics.mjs';
 test('delta packet with positions only keeps topology absent',()=>{let b=new Uint8Array(8+16+24),v=new DataView(b.buffer);[0x43535932,1,2,1,3,1].forEach((n,i)=>v.setUint32(i*4,n,true));new Float32Array(b.buffer,24,6).set([1,2,3,0,1,0]);const [g]=decodeDynamic(b);assert.equal(g.flags,1);assert.deepEqual([...g.pos],[1,2,3]);assert.equal(g.indices,undefined);assert.throws(()=>decodeDynamic(b.subarray(0,b.length-1)),/truncated/)});
 test('layer packet supports 3 separate empty meshes',()=>{const b=new Uint8Array(4+3*16),v=new DataView(b.buffer);v.setUint32(0,0x43534c31,true);for(let p=4;p<b.length;p+=16){v.setUint32(p,12,true);v.setUint32(p+4,0x43534d31,true)}assert.equal(decodeLayers(b).length,3)});
+
+test('truncated layer header fails explicitly',()=>{const b=new Uint8Array(4);new DataView(b.buffer).setUint32(0,0x43534c31,true);assert.throws(()=>decodeLayers(b),/Layer header truncated/)});
