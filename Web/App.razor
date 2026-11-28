@@ -1,0 +1,6 @@
+@using Microsoft.JSInterop
+@inject IJSRuntime JS
+<div id="runtime-ready" hidden></div>
+@code{
+ protected override async Task OnAfterRenderAsync(bool firstRender){if(firstRender)await JS.InvokeVoidAsync("citySkyStart");}
+}

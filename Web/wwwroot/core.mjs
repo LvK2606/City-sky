@@ -1,0 +1,4 @@
+export function chunkKey(x,z){return x*64+z}
+export function visibleChunks(x,z,radius,lodRadius){const cx=Math.floor(x/32),cz=Math.floor(z/32),out=[];for(let dx=-radius;dx<=radius;dx++)for(let dz=-radius;dz<=radius;dz++){let a=cx+dx,b=cz+dz;if(a<0||b<0||a>=64||b>=64)continue;let d=Math.max(Math.abs(dx),Math.abs(dz));out.push({key:chunkKey(a,b),x:a,z:b,lod:d<=lodRadius?0:1,d});}return out.sort((a,b)=>a.d-b.d)}
+export function summarize(samples){const a=samples.filter(v=>Number.isFinite(v)&&v>0).sort((a,b)=>a-b);if(!a.length)return null;const mean=a.reduce((s,v)=>s+v,0)/a.length;return {frames:a.length,meanMs:mean,fps:1000/mean,p95Ms:a[Math.min(a.length-1,Math.ceil(a.length*.95)-1)],p99Ms:a[Math.min(a.length-1,Math.ceil(a.length*.99)-1)]}}
+export function tileAt(point){return [Math.max(0,Math.min(511,Math.floor(point.x/4))),Math.max(0,Math.min(511,Math.floor(point.z/4)))]}
