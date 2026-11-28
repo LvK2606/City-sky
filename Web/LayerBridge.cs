@@ -16,7 +16,7 @@ public static partial class Bridge {
  if(cell.Level<=0&&cell.Type>=CellType.Residential&&cell.Type<=CellType.Industrial)BuildingMeshFactory.BuildGroundwork(arch,x,z,cell.Type,turn,center);
  else if(lod==0)BuildingMeshFactory.Build(arch,x,z,cell,turn,center);else BuildingMeshFactory.BuildOverview(arch,cell,turn,center);
  }}
- using var ms=new System.IO.MemoryStream();using var w=new System.IO.BinaryWriter(ms);
- w.Write(0x43534c31);foreach(var b in new[]{surface,props,arch}){var bytes=EncodeMesh(Export(b));w.Write(bytes.Length);w.Write(bytes);}return ms.ToArray();
+ var layers=new[]{Export(surface),Export(props),Export(arch)};int size=4;foreach(var layer in layers)size=checked(size+4+MeshBytes(layer));
+ var output=new byte[size];int pos=0;WriteInt(output,ref pos,0x43534c31);foreach(var layer in layers){WriteInt(output,ref pos,MeshBytes(layer));WriteMesh(output,ref pos,layer);}if(pos!=size)throw new InvalidOperationException("Layer packet size mismatch");return output;
  }
 }
