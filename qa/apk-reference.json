@@ -1,0 +1,18 @@
+{
+  "file": "XCity.apk",
+  "sha256": "305e2d02718bbb8b9b67d62987d8ae17dc2bf5e3def151b84d6f00c4c22f94e6",
+  "bytes": 15599076,
+  "engine": "2022.3.47f1",
+  "backend": "IL2CPP",
+  "abi": [
+    "arm64-v8a"
+  ],
+  "buildGuid": "93069e7c0838480ab4f99565164d9c52",
+  "sourceCommitVerified": false,
+  "findings": [
+    "ScriptingAssemblies.json does not list Unity.Postprocessing.Runtime",
+    "Metadata contains VehicleSystem, CitizenSystem, CityEmergencySystem, ConstructionSystem, WatercraftSystem, HelicopterSystem, IndustrialSmokeSystem, ChunkRenderScheduler, TryBuildBridge and WorldTerrain",
+    "Exact RoadGrade string not found in metadata; not proof of absence",
+    "No physical device or Android runtime in current container; APK not executed"
+  ]
+}

@@ -2,11 +2,11 @@ private readonly CitySimulation _city;
 private readonly float _cellSize=4f;
 private readonly MeshBuilder _surface,_props;
 private readonly bool _infoView;
-public GroundPort(CitySimulation city,MeshBuilder target,bool info=false){_city=city;_surface=target;_props=target;_infoView=info;}
+public GroundPort(CitySimulation city,MeshBuilder target,bool info=false,MeshBuilder props=null){_city=city;_surface=target;_props=props??target;_infoView=info;}
 public static Color32 Natural(int x,int z)=>GetNaturalGroundColor(x,z);
 public void Cell(int x,int z,bool full){
  var cell=_city.GetCell(x,z);float elevation=WorldTerrain.SurfaceY(x,z);var center=new Vector3((x+.5f)*4,elevation,(z+.5f)*4);
- _surface.SetFrame(center,0);AddFreshWater(_surface,x,z,elevation);
+ _surface.SetFrame(center,0);if(full)_props.SetFrame(center,0);AddFreshWater(_surface,x,z,elevation);
  if(_city.TryGetBridgeProfile(x,z,out BridgeProfile bridge)){
  center.y=0;AddBridge(center,bridge,full,full,x,z);AddRoadDetails(_surface,center,x,z,cell,bridge);
  if(full&&cell.RoadType==RoadType.Boulevard)AddBoulevardTrees(center,default,x,z,bridge);return;}
