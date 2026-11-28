@@ -4,7 +4,7 @@ using UnityEngine;
 using XCity;
 namespace CitySky;
 public sealed record MeshData(float[] Positions,float[] Normals,float[] Colors,int[] Indices,float[] Surfaces);
-public static class Bridge {
+public static partial class Bridge {
  static CitySimulation city;
  static readonly JsonSerializerOptions Json=new(){IncludeFields=true};
  static readonly HashSet<int> dirty=new();
@@ -26,7 +26,7 @@ public static class Bridge {
  if(type==(int)CellType.Road){var points=new List<(int X,int Z)>();int a=x,b=z;points.Add((a,b));while(a!=x2){a+=Math.Sign(x2-a);points.Add((a,b));}while(b!=z2){b+=Math.Sign(z2-b);points.Add((a,b));}return city.TryBuildRoad(points,(RoadType)road);}
  return city.TrySetCell(x,z,(CellType)type,(BuildingModel)model);}
  static int Turn(int x,int z,CityCell cell){if(cell.Model==BuildingModel.Harbor&&CitySimulation.TryHarborFacing(x,z,out int t,out _,out _))return t;int[] dx={0,1,0,-1},dz={1,0,-1,0};for(int i=0;i<4;i++){int a=x+dx[i],b=z+dz[i];if(a>=0&&a<512&&b>=0&&b<512&&city.GetCell(a,b).Type==CellType.Road)return i;}return (int)(BuildingMeshFactory.Hash(x,z,99)&3u);}
- static MeshData Export(MeshBuilder b){var m=new Mesh();b.ApplyTo(m);return new(m.Vertices.SelectMany(v=>new[]{v.x,v.y,v.z}).ToArray(),m.Normals.SelectMany(v=>new[]{v.x,v.y,v.z}).ToArray(),m.Colors.SelectMany(c=>new[]{c.r/255f,c.g/255f,c.b/255f,1f}).ToArray(),m.Triangles.ToArray(),m.Surface.SelectMany(v=>new[]{v.x,v.y}).ToArray());}
+ static MeshData Export(MeshBuilder b){var m=new Mesh();b.ApplyTo(m);return new(m.Vertices.SelectMany(v=>new[]{v.x,v.y,v.z}).ToArray(),m.Normals.SelectMany(v=>new[]{v.x,v.y,v.z}).ToArray(),m.Colors.SelectMany(c=>new[]{c.r/255f,c.g/255f,c.b/255f,c.a/255f}).ToArray(),m.Triangles.ToArray(),m.Surface.SelectMany(v=>new[]{v.x,v.y}).ToArray());}
  [JSInvokable] public static MeshData Map(){var b=new MeshBuilder();for(int x=0;x<512;x+=4)for(int z=0;z<512;z+=4){int a=x+2,c=z+2;if(!WorldTerrain.IsLand(a,c))continue;float y=WorldTerrain.SurfaceY(a,c)-.035f;var col=Ground(a,c);b.AddFlatQuad(x*4,z*4,(x+4)*4,(z+4)*4,y,col);}return Export(b);}
  static Color32 Ground(int x,int z){float f=WorldTerrain.Vegetation(x,z);return new((byte)(101+f*29),(byte)(143+f*25),(byte)(91+f*18),255);}
  [JSInvokable] public static MeshData Chunk(int cx,int cz,int lod){var b=new MeshBuilder(true);if(cx<0||cz<0||cx>=64||cz>=64)return Export(b);

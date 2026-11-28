@@ -12,7 +12,7 @@ if(!process.env.XCITY_SOURCE){
  execFileSync('git',['-C',dir,'checkout','--detach','FETCH_HEAD'],{stdio:'inherit',env:{...process.env,GIT_LFS_SKIP_SMUDGE:'1'}});
 }
 if(execFileSync('git',['-C',dir,'rev-parse','HEAD'],{encoding:'utf8'}).trim()!==pin)throw Error('Source commit mismatch');
-const names=['CitySimulation','CitySimulation.Budget','CitySimulation.Economy','CitySimulation.Garbage','CitySimulation.LandValue','CitySimulation.RiverPollution','CitySimulation.Waterfront','UiText','RoadGraph','RoadCatalog','VehicleLaneRules','WorldTerrain','MapGenerator','MapGenerator.Water','MapGenerator.Terraces','MeshBuilder','BuildingMeshFactory','IndustrialMeshFactory','TreeMeshFactory','XCityPreviewCity'];
+const names=['CitySimulation','CitySimulation.Budget','CitySimulation.Economy','CitySimulation.Garbage','CitySimulation.LandValue','CitySimulation.RiverPollution','CitySimulation.Waterfront','UiText','RoadGraph','RoadCatalog','VehicleLaneRules','WorldTerrain','MapGenerator','MapGenerator.Water','MapGenerator.Terraces','MeshBuilder','BuildingMeshFactory','IndustrialMeshFactory','TreeMeshFactory','XCityPreviewCity','VehicleMeshFactory','CitizenMeshFactory'];
 await mkdir('Web/Upstream',{recursive:true});
 for(const n of names)await copyFile(path.join(dir,'Assets/Scripts',n+'.cs'),path.join('Web/Upstream',n+'.cs'));
 console.log('Imported '+names.length+' pinned files from '+pin);
