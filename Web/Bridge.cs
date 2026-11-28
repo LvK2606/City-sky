@@ -8,7 +8,7 @@ public static partial class Bridge {
  static CitySimulation city;
  static readonly JsonSerializerOptions Json=new(){IncludeFields=true};
  static readonly HashSet<int> dirty=new();
- static void Attach(CitySimulation next){city=next;dirty.Clear();city.CellChanged+=(x,z)=>{for(int dx=-1;dx<=1;dx++)for(int dz=-1;dz<=1;dz++){int a=x+dx,b=z+dz;if(a>=0&&a<512&&b>=0&&b<512)dirty.Add((a/8)*64+b/8);}};}
+ static void Attach(CitySimulation next){ShutdownDynamics();city=next;dirty.Clear();city.CellChanged+=(x,z)=>{for(int dx=-1;dx<=1;dx++)for(int dz=-1;dz<=1;dz++){int a=x+dx,b=z+dz;if(a>=0&&a<512&&b>=0&&b<512)dirty.Add((a/8)*64+b/8);}};InitDynamics();}
  [JSInvokable] public static object NewGame(int style,int seed,bool preview){WorldTerrain.Use(new MapSpec((MapStyle)style,seed));Attach(preview?XCityPreviewCity.Create():new CitySimulation(unchecked((uint)seed)));var s=WorldTerrain.Start;return new{ x=s.X,z=s.Z,grid=512,cell=4 };}
  [JSInvokable] public static object Catalog()=>Enum.GetValues<BuildingModel>().Where(x=>x!=BuildingModel.Default).Select(x=>{var c=BuildingCatalog.Get(x);return new{model=(int)x,type=(int)c.Type,name=c.Name,cost=c.Cost,unlock=BuildingCatalog.UnlockPopulation(x)};}).ToArray();
  [JSInvokable] public static object State()=>new{money=city.Money,population=city.Population,tick=city.TickCount,net=city.LastNetIncome, residential=city.ResidentialDemand,commercial=city.CommercialDemand,industrial=city.IndustrialDemand,happiness=city.AverageHappiness,employment=city.EmploymentPercent,loan=city.LoanBalance,taxes=Enum.GetValues<TaxZone>().Select(city.GetTaxRate).ToArray(),funding=Enum.GetValues<BudgetService>().Select(city.GetFunding).ToArray()};
@@ -34,7 +34,7 @@ public static partial class Bridge {
  [JSInvokable] public static MeshData Chunk(int cx,int cz,int lod){var b=new MeshBuilder(true);if(cx<0||cz<0||cx>=64||cz>=64)return Export(b);var ground=new GroundPort(city,b,infoView);
  for(int x=cx*8;x<cx*8+8;x++)for(int z=cz*8;z<cz*8+8;z++){
  ground.Cell(x,z,lod==0);
- var cell=city.GetCell(x,z);if(cell.Type==CellType.Empty||cell.Type==CellType.Road||!WorldTerrain.IsLand(x,z))continue;
+ var cell=city.GetCell(x,z);if(cell.Type==CellType.Empty||cell.Type==CellType.Road||!WorldTerrain.IsLand(x,z)||construction?.IsSiteActive(x,z)==true)continue;
  var center=new Vector3((x+.5f)*4,WorldTerrain.SurfaceY(x,z),(z+.5f)*4);int turn=Turn(x,z,cell);
  if(cell.Level<=0&&cell.Type>=CellType.Residential&&cell.Type<=CellType.Industrial)BuildingMeshFactory.BuildGroundwork(b,x,z,cell.Type,turn,center);
  else if(lod==0)BuildingMeshFactory.Build(b,x,z,cell,turn,center);else BuildingMeshFactory.BuildOverview(b,cell,turn,center);
