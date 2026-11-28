@@ -1,6 +1,9 @@
 using System;
 using System.IO;
 using System.Threading.Tasks;
+#if UNITY_WEBGL && !UNITY_EDITOR
+using System.Runtime.InteropServices;
+#endif
 
 namespace XCity
 {
@@ -86,6 +89,7 @@ namespace XCity
                     if (HasSave(1) || (!File.Exists(legacy.Path) && !File.Exists(legacy.Backup)))
                     {
                         File.WriteAllText(done, "");
+                        FlushBrowserStorage();
                         return true;
                     }
                     File.WriteAllText(pending, "");
@@ -97,6 +101,7 @@ namespace XCity
                 AddLegacyHeader(slot.Path, defaultName);
                 AddLegacyHeader(slot.Backup, defaultName);
                 File.Move(pending, done);
+                FlushBrowserStorage();
                 return true;
             }
             catch (Exception ex) when (IsSaveError(ex))
@@ -123,7 +128,7 @@ namespace XCity
             var summary = Summarize(city, defaultName, File.GetLastWriteTimeUtc(path));
             string temporary = path + ".migration.tmp";
             WriteDocument(temporary, summary, json);
-            File.Replace(temporary, path, null);
+            ReplaceSaveFile(temporary, path, null);
         }
 
         public CitySaveSummary ReadSummary(int number)
@@ -231,6 +236,10 @@ namespace XCity
 
         public bool TryWriteInBackground(int number, string name, CitySimulation city)
         {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            // WebAssembly has no worker threads in this build. IndexedDB flushes asynchronously.
+            Write(number, name, city);
+#else
             SaveSlot slot = GetSlot(number);
             if (!slot.Pending.IsCompleted) return false;
             CitySnapshot snapshot = city.CreateSnapshot();
@@ -245,6 +254,7 @@ namespace XCity
                     return false;
                 }
             });
+#endif
             return true;
         }
 
@@ -265,10 +275,11 @@ namespace XCity
                 Directory.CreateDirectory(_directory);
                 WriteDocument(slot.Temporary, summary, _encode(snapshot));
                 if (File.Exists(slot.Path))
-                    File.Replace(slot.Temporary, slot.Path, slot.PrimaryValid ? slot.Backup : null);
+                    ReplaceSaveFile(slot.Temporary, slot.Path, slot.PrimaryValid ? slot.Backup : null);
                 else
                     File.Move(slot.Temporary, slot.Path);
                 slot.PrimaryValid = true;
+                FlushBrowserStorage();
                 return true;
             }
             catch (Exception ex) when (IsSaveError(ex))
@@ -299,6 +310,7 @@ namespace XCity
                 File.Delete(slot.Path);
                 slot.PrimaryValid = false;
                 slot.Pending = Task.FromResult(true);
+                FlushBrowserStorage();
                 return true;
             }
             catch (Exception ex) when (IsSaveError(ex))
@@ -307,6 +319,32 @@ namespace XCity
                 return false;
             }
         }
+
+        private static void ReplaceSaveFile(string source, string destination, string backup)
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            if (backup != null) File.Copy(destination, backup, true);
+            if (XCityRenameSave(source, destination) != 0)
+                throw new IOException("Could not replace the browser save file.");
+#else
+            File.Replace(source, destination, backup);
+#endif
+        }
+
+        private static void FlushBrowserStorage()
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            XCitySyncPersistentData();
+#endif
+        }
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+        [DllImport("__Internal")]
+        private static extern int XCityRenameSave(string source, string destination);
+
+        [DllImport("__Internal")]
+        private static extern void XCitySyncPersistentData();
+#endif
 
         private static bool IsSaveError(Exception ex) =>
             ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is NotSupportedException;

@@ -1,0 +1,16 @@
+{
+  "name": "city-sky",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "bash scripts/build-web.sh",
+    "dev": "vite preview --outDir dist"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "vite": "7.3.8"
+  }
+}

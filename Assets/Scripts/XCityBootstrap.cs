@@ -932,7 +932,16 @@ namespace XCity
 
         private void OnApplicationQuit() => SaveCity();
 
-        // Autosaves run in the background; pausing or quitting saves synchronously so iOS cannot suspend mid-write.
+#if UNITY_WEBGL && !UNITY_EDITOR
+        private void OnApplicationFocus(bool focused)
+        {
+            if (focused) return;
+            CancelGesture();
+            SaveCity();
+        }
+#endif
+
+        // Native autosaves run in the background. WebGL flushes browser storage asynchronously.
         private bool SaveCity(bool background = false, bool force = false)
         {
             if (_previewOutput != null || _activeSaveSlot == 0) return true;

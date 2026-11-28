@@ -13,7 +13,11 @@ namespace XCity
         private const string FrameRateKey = "xcity.fps";
         private const string FpsCounterKey = "xcity.fpscounter";
         private const float FpsSampleSeconds = 0.5f;
+#if UNITY_WEBGL && !UNITY_EDITOR
+        private const int DefaultGraphics = 1;
+#else
         private const int DefaultGraphics = 2;
+#endif
         private const int DefaultFrameRate = 30;
 
         private int _graphicsLevel = DefaultGraphics;
@@ -68,7 +72,7 @@ namespace XCity
             ApplyPostProcessing(_graphicsLevel);
 
             // Rendering fewer pixels is the biggest GPU saving on a 2796x1290 panel. Preview captures keep their size.
-            if (_previewOutput == null && !Application.isEditor)
+            if (_previewOutput == null && !Application.isEditor && Application.platform != RuntimePlatform.WebGLPlayer)
             {
                 int longSide = Mathf.Max(Display.main.systemWidth, Display.main.systemHeight);
                 int shortSide = Mathf.Min(Display.main.systemWidth, Display.main.systemHeight);

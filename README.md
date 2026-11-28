@@ -10,3 +10,7 @@ Artifacts, rồi đính kèm trực tiếp vào GitHub pre-release của cùng t
 
 Build từ nhánh dùng phiên bản trong Unity và mã commit ngắn, ví dụ
 `XCity-v0.1.0-f324ea5.apk`.
+
+## Phiên bản web City Sky
+
+City Sky chạy mô phỏng và tạo bản đồ XCity bằng C# WebAssembly, với giao diện và đồ họa 3D dành cho trình duyệt. Xem [kiến trúc web, cách phát triển và xuất bản](docs/web.md).

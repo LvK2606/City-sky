@@ -1,3 +1,4 @@
+#if !UNITY_WEBGL || UNITY_EDITOR
 using System.Collections;
 using UnityEngine;
 using UnityEngine.Rendering.PostProcessing;
@@ -142,6 +143,7 @@ namespace XCity
 
         public void OnPreprocessBuild(BuildReport report)
         {
+            if (report.summary.platform == BuildTarget.WebGL) return;
             var source = AssetDatabase.LoadAssetAtPath<PostProcessResources>(XCityBootstrap.PostProcessPackageAsset);
             if (source == null || source.shaders == null || source.computeShaders == null ||
                 source.shaders.uber == null || source.shaders.bloom == null ||
@@ -162,7 +164,11 @@ namespace XCity
             AssetDatabase.SaveAssets();
         }
 
-        public void OnPostprocessBuild(BuildReport report) => AssetDatabase.DeleteAsset(ResourceAsset);
+        public void OnPostprocessBuild(BuildReport report)
+        {
+            if (report.summary.platform != BuildTarget.WebGL) AssetDatabase.DeleteAsset(ResourceAsset);
+        }
     }
 #endif
 }
+#endif

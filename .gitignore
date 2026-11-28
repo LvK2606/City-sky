@@ -141,3 +141,12 @@ crashlytics-build.properties
 /Tests/**/[Bb]in/
 /Tests/**/[Oo]bj/
 !/Tests/**/*.csproj
+
+# Browser build and local tooling
+!/web/*.csproj
+/web/bin/
+/web/obj/
+/dist/
+/.dotnet-web/
+/.vercel/
+/node_modules/
