@@ -15,6 +15,7 @@ namespace XCity
 
         private CityEmergencySystem _emergencies;
         private CityOverlaySystem _overlays;
+        private CityOverlaySystem _dirtyWater;
         private XCityAudioSystem _audio;
 
         private float _simSpeed = 1f;
@@ -38,7 +39,12 @@ namespace XCity
             _emergencies.SetPreviewMode(_previewOutput != null);
             _vehicles.SetEmergencySystem(_emergencies);
             _helicopters.SetEmergencySystem(_emergencies);
-            _overlays = new CityOverlaySystem(_city, CellSize, _vertexColorMat, transform);
+            var overlayShader = Resources.Load<Shader>("XCityOverlay");
+            _overlays = new CityOverlaySystem(_city, CellSize,
+                overlayShader != null ? new Material(overlayShader) : _vertexColorMat, transform);
+            Shader.SetGlobalFloat("_XCityInfoView", 0f);
+            _dirtyWater = new CityOverlaySystem(_city, CellSize, _vertexColorMat, transform);
+            _dirtyWater.SetMode(CityOverlayMode.PollutedWater);
             _audio = new XCityAudioSystem(transform, _previewOutput != null);
             _emergencies.OnFireStarted += () =>
             {
@@ -271,11 +277,13 @@ namespace XCity
         {
             _emergencies?.SetView(view);
             _overlays?.SetView(view);
+            _dirtyWater?.SetView(view);
         }
 
         private void LateUpdateUX(float simDt)
         {
             _overlays?.Update();
+            _dirtyWater?.Update();
             _emergencies?.Update(simDt);
 
             _rciRefreshTimer += Time.unscaledDeltaTime;
@@ -314,6 +322,7 @@ namespace XCity
         {
             _emergencies?.Dispose();
             _overlays?.Dispose();
+            _dirtyWater?.Dispose();
             _audio?.Dispose();
         }
     }

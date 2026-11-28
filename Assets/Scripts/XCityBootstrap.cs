@@ -80,6 +80,9 @@ namespace XCity
         private readonly List<RaycastResult> _hudHits = new List<RaycastResult>();
         private const int PreviewPoolCapacity = 256;
         private readonly List<Vector2Int> _stroke = new List<Vector2Int>(PreviewPoolCapacity);
+        private readonly List<Vector2Int> _roadTrace = new List<Vector2Int>(PreviewPoolCapacity);
+        private readonly Dictionary<Vector2Int, RoadConnections> _strokeRoadExits =
+            new Dictionary<Vector2Int, RoadConnections>(PreviewPoolCapacity);
         private readonly HashSet<Vector2Int> _strokeCells = new HashSet<Vector2Int>(PreviewPoolCapacity);
         private readonly List<MeshRenderer> _roadMarkers = new List<MeshRenderer>(PreviewPoolCapacity);
         private readonly HashSet<int> _quotedBridges = new HashSet<int>(PreviewPoolCapacity);
@@ -102,6 +105,7 @@ namespace XCity
         private Vector2Int _bridgeEnd;
         private BridgeQuote _bridgeQuote;
         private Vector2Int _lastStrokeSample;
+        private float _slopeWarningUntil;
         private const float ShoreWarningDuration = 3f;
         private float _shoreWarningUntil;
 
@@ -118,6 +122,7 @@ namespace XCity
         {
             _previewOutput = GetPreviewOutputArg();
             _city = OpenStartupCity();
+            CrashLog.SetMap(_city.Map);
             _nextAutosave = Time.unscaledTime + 15f;
             CreateMaterials();
             SetupEnvironment();
@@ -129,6 +134,7 @@ namespace XCity
             RestoreFpsCounter();
             if (_previewOutput == null && _activeSaveSlot == 0) ShowMainMenu(intro: true);
             if (_previewOutput != null) StartCoroutine(CapturePreviewShots());
+            else if (CrashLog.TakeStartupNotice()) ShowCrashLogToast(UiText.CrashLogPreviousSession, UiTheme.Warning);
         }
 
         private void CreateMaterials()
@@ -227,10 +233,10 @@ namespace XCity
             camObj.AddComponent<AudioListener>();
 
             // An empty city starts over its map's guaranteed buildable start area.
-            _camTarget = new Vector3((WorldTerrain.Start.X + 0.5f) * CellSize, 0f, (WorldTerrain.Start.Z + 0.5f) * CellSize);
+            _camTarget = new Vector3((WorldTerrain.Start.X + 0.5f) * CellSize, WorldTerrain.SurfaceY(WorldTerrain.Start.X, WorldTerrain.Start.Z), (WorldTerrain.Start.Z + 0.5f) * CellSize);
             foreach (int index in _city.OccupiedIndices)
             {
-                _camTarget = new Vector3((index / GridSize + 0.5f) * CellSize, 0f, (index % GridSize + 0.5f) * CellSize);
+                _camTarget = new Vector3((index / GridSize + 0.5f) * CellSize, WorldTerrain.SurfaceY(index / GridSize, index % GridSize), (index % GridSize + 0.5f) * CellSize);
                 break;
             }
             _dayNight = new DayNightSystem(_sunLight, _cam, _waterMat);
@@ -280,6 +286,14 @@ namespace XCity
             topBar.offsetMin = new Vector2(16, -12 - TopBarHeight);
             topBar.offsetMax = new Vector2(-16, -12);
             SetupTopBar(topBar, font);
+            // Build and map in a corner, so every screenshot says what it runs.
+            var buildInfo = CreateLabel(_safeAreaRoot, font, 13, UiTheme.TextMuted, TextAnchor.LowerRight);
+            var infoRect = buildInfo.rectTransform;
+            infoRect.anchorMin = infoRect.anchorMax = infoRect.pivot = new Vector2(1f, 0f);
+            infoRect.anchoredPosition = new Vector2(-8f, 4f);
+            var build = Resources.Load<TextAsset>("XCityBuild");
+            buildInfo.text = $"{(build != null ? build.text.Trim() : "dev")} · " +
+                $"{UiText.MapStyleName((int)WorldTerrain.Current.Style)} #{WorldTerrain.Current.Seed}";
             // A small pill under the top bar. While a fire burns, tapping it flies the camera there.
             var hintPill = CreatePanel(_safeAreaRoot, "HintPill", new Vector2(0.32f, 1), new Vector2(0.68f, 1),
                 new Vector2(0, -110), new Vector2(0, -78), UiTheme.Panel);
@@ -360,9 +374,11 @@ namespace XCity
         private void Update()
         {
             UpdateSafeArea();
+            if (SettingsOpen) RefreshCrashLogCount();
             if (MainMenuOpen)
             {
                 OrbitMenuCamera();
+                UpdateToasts();
                 UpdateFpsCounter();
                 return;
             }
@@ -546,7 +562,7 @@ namespace XCity
                     if (_bridgeStart.HasValue && _bridgeQuote == BridgeQuote.Ready)
                     {
                         Vector2Int start = _bridgeStart.Value;
-                        if (_city.TryBuildBridge(start.x, start.y, _bridgeEnd.x, _bridgeEnd.y))
+                        if (_city.TryBuildBridge(start.x, start.y, _bridgeEnd.x, _bridgeEnd.y, _activeRoadType))
                         {
                             _cityDirty = true;
                             _audio?.PlayBridge();
@@ -563,6 +579,8 @@ namespace XCity
                             _cityDirty = true;
                             _audio?.PlayBuild();
                         }
+                        else if (WorldTerrain.IsSlope(cell.x, cell.y))
+                            _slopeWarningUntil = Time.unscaledTime + ShoreWarningDuration;
                         else if (BuildingCatalog.NeedsShore(_activeBuildingModel))
                         {
                             _shoreWarningUntil = _city.CanPlaceWaterfront(cell.x, cell.y, _activeBuildingModel)
@@ -594,6 +612,8 @@ namespace XCity
             HideStreetPreview();
             _stroke.Clear();
             _strokeCells.Clear();
+            _roadTrace.Clear();
+            _strokeRoadExits.Clear();
             _quotedBridges.Clear();
             _strokeCost = 0;
             _strokeOverBudget = false;
@@ -616,11 +636,11 @@ namespace XCity
             float closest = float.PositiveInfinity;
             point = default;
             float width = CellSize * CityChunkRenderer.BuildingWidthRatio;
-            if (!new Plane(Vector3.up, Vector3.zero).Raycast(ray, out float planeDistance))
+            if (!new Plane(Vector3.up, new Vector3(0f, BridgeProfile.WaterSurface, 0f)).Raycast(ray, out float planeDistance))
                 return false;
 
             Vector3 ground = ray.GetPoint(planeDistance);
-            Vector3 roof = ray.GetPoint(Mathf.Max(0f, planeDistance - 9f / Mathf.Max(0.001f, -ray.direction.y)));
+            Vector3 roof = ray.GetPoint(Mathf.Max(0f, planeDistance - (9f + WorldTerrain.MaxSurfaceY) / Mathf.Max(0.001f, -ray.direction.y)));
             int minX = Mathf.Clamp(Mathf.FloorToInt(Mathf.Min(ground.x, roof.x) / CellSize) - 1, 0, GridSize - 1);
             int maxX = Mathf.Clamp(Mathf.FloorToInt(Mathf.Max(ground.x, roof.x) / CellSize) + 1, 0, GridSize - 1);
             int minZ = Mathf.Clamp(Mathf.FloorToInt(Mathf.Min(ground.z, roof.z) / CellSize) - 1, 0, GridSize - 1);
@@ -632,7 +652,7 @@ namespace XCity
                     float height = _city.GetCell(x, z).Height;
                     if (height <= 0f) continue;
                     var center = new Vector3((x + 0.5f) * CellSize,
-                        CityChunkRenderer.BuildingBase + height * 0.5f, (z + 0.5f) * CellSize);
+                        WorldTerrain.SurfaceY(x, z) + CityChunkRenderer.BuildingBase + height * 0.5f, (z + 0.5f) * CellSize);
                     var bounds = new Bounds(center, new Vector3(width, height, width));
                     if (!bounds.IntersectRay(ray, out float distance) || distance >= closest) continue;
                     closest = distance;
@@ -640,29 +660,119 @@ namespace XCity
                 }
             }
 
+            bool hitSurface = TryPickTerrain(ray, planeDistance, out var surface, out float surfaceDistance);
             if (TryPickBridge(ray, planeDistance, out var bridge, out float bridgeDistance) &&
-                bridgeDistance < closest)
+                bridgeDistance < Mathf.Min(closest, surfaceDistance))
             {
                 point = bridge;
                 return true;
             }
-            return !float.IsPositiveInfinity(closest) || TryGetCell(position, out point);
+            if (closest <= surfaceDistance && !float.IsPositiveInfinity(closest)) return true;
+            point = surface;
+            return hitSurface && WorldTerrain.IsLand(point.x, point.y);
         }
 
         private bool TryGetCell(Vector2 position, out Vector2Int cell)
         {
             cell = default;
             Ray ray = _cam.ScreenPointToRay(position);
-            Plane ground = new Plane(Vector3.up, Vector3.zero);
-            if (!ground.Raycast(ray, out float distance)) return false;
-            if (_activeTool == BuildTool.Bulldoze && TryPickBridge(ray, distance, out cell, out _))
+            Plane water = new Plane(Vector3.up, new Vector3(0f, BridgeProfile.WaterSurface, 0f));
+            if (!water.Raycast(ray, out float distance)) return false;
+            bool found = TryPickTerrain(ray, distance, out cell, out float surfaceDistance);
+            if (_activeTool == BuildTool.Bulldoze && TryPickBridge(ray, distance, out var bridge, out float bridgeDistance) &&
+                bridgeDistance < surfaceDistance)
+            {
+                cell = bridge;
                 return true;
-            Vector3 hit = ray.GetPoint(distance);
-            cell = new Vector2Int(Mathf.FloorToInt(hit.x / CellSize), Mathf.FloorToInt(hit.z / CellSize));
-            if (cell.x < 0 || cell.y < 0 || cell.x >= GridSize || cell.y >= GridSize) return false;
-            // Build gestures need water hits too, so the simulation can mark them invalid.
-            return _activeTool != BuildTool.Pan || CitySimulation.IsBuildable(cell.x, cell.y) ||
-                _city.GetCell(cell.x, cell.y).IsBridge;
+            }
+            return found && (_activeTool != BuildTool.Pan || WorldTerrain.IsLand(cell.x, cell.y));
+        }
+
+        private bool TryPickTerrain(Ray ray, float waterDistance, out Vector2Int cell, out float nearest)
+        {
+            var selected = default(Vector2Int);
+            float closest = float.PositiveInfinity;
+            float vertical = ray.direction.y;
+            int topTier = WorldTerrain.Current.Style == MapStyle.Classic ? 0 : 3;
+            for (int tier = 0; tier <= topTier; tier++)
+            {
+                float y = tier * WorldTerrain.TerraceStep;
+                TestPlane(y, tier, true);
+                TestPlane(y + BridgeProfile.WaterSurface, tier, false);
+            }
+
+            if (topTier > 0)
+            {
+                Vector3 low = ray.GetPoint(waterDistance);
+                Vector3 high = ray.GetPoint(Mathf.Max(0f, waterDistance +
+                    (WorldTerrain.MaxSurfaceY + CityChunkRenderer.RoadY - BridgeProfile.WaterSurface) / vertical));
+                int minX = Mathf.Clamp(Mathf.FloorToInt(Mathf.Min(low.x, high.x) / CellSize), 0, GridSize - 1);
+                int maxX = Mathf.Clamp(Mathf.FloorToInt(Mathf.Max(low.x, high.x) / CellSize), 0, GridSize - 1);
+                int minZ = Mathf.Clamp(Mathf.FloorToInt(Mathf.Min(low.z, high.z) / CellSize), 0, GridSize - 1);
+                int maxZ = Mathf.Clamp(Mathf.FloorToInt(Mathf.Max(low.z, high.z) / CellSize), 0, GridSize - 1);
+                for (int x = minX; x <= maxX; x++)
+                for (int z = minZ; z <= maxZ; z++)
+                {
+                    RoadGrade grade = _city.GetRoadGrade(x, z);
+                    if (!WorldTerrain.IsLand(x, z)) continue;
+                    var cliff = new SoftCliff(x, z);
+                    if (!grade.IsRamp && !cliff.Active) continue;
+                    bool road = _city.GetCell(x, z).Type == CellType.Road;
+                    RoadConnections links = road ? _city.Roads.GetConnections(x, z) : RoadConnections.None;
+                    for (int ix = 0; ix < RoadGrade.PatchCount; ix++)
+                    for (int iz = 0; iz < RoadGrade.PatchCount; iz++)
+                    {
+                        float x0 = RoadGrade.Boundary(ix), x1 = RoadGrade.Boundary(ix + 1);
+                        float z0 = RoadGrade.Boundary(iz), z1 = RoadGrade.Boundary(iz + 1);
+                        Vector3 a = Point(x0, z0), b = Point(x0, z1), c = Point(x1, z1), d = Point(x1, z0);
+                        if (RoadGrade.FlipDiagonal(ix, iz))
+                        {
+                            TestTriangle(b, c, d);
+                            TestTriangle(b, d, a);
+                        }
+                        else
+                        {
+                            TestTriangle(a, b, c);
+                            TestTriangle(a, c, d);
+                        }
+                    }
+
+                    Vector3 Point(float u, float v) => new Vector3((x + 0.5f + u) * CellSize,
+                        road ? cliff.RoadY(grade, links, u, v) + CityChunkRenderer.RoadY
+                            : grade.Base + cliff.Vertex(u, v) + 0.007f, (z + 0.5f + v) * CellSize);
+
+                    void TestTriangle(Vector3 a, Vector3 b, Vector3 c)
+                    {
+                        Vector3 normal = Vector3.Cross(b - a, c - a);
+                        float denom = Vector3.Dot(normal, ray.direction);
+                        if (Mathf.Abs(denom) < 0.0001f) return;
+                        float t = Vector3.Dot(normal, a - ray.origin) / denom;
+                        if (t < 0f || t >= closest) return;
+                        Vector3 hit = ray.GetPoint(t);
+                        if (Vector3.Dot(Vector3.Cross(b - a, hit - a), normal) < 0f ||
+                            Vector3.Dot(Vector3.Cross(c - b, hit - b), normal) < 0f ||
+                            Vector3.Dot(Vector3.Cross(a - c, hit - c), normal) < 0f) return;
+                        closest = t;
+                        selected = new Vector2Int(x, z);
+                    }
+                }
+            }
+
+            cell = selected;
+            nearest = closest;
+            return !float.IsPositiveInfinity(nearest);
+
+            void TestPlane(float y, int tier, bool land)
+            {
+                float distance = (y - ray.origin.y) / vertical;
+                if (distance < 0f || distance >= closest) return;
+                Vector3 hit = ray.GetPoint(distance);
+                int x = Mathf.FloorToInt(hit.x / CellSize), z = Mathf.FloorToInt(hit.z / CellSize);
+                if ((uint)x >= GridSize || (uint)z >= GridSize || WorldTerrain.Tier(x, z) != tier ||
+                    WorldTerrain.IsLand(x, z) != land || (land && (_city.GetRoadGrade(x, z).IsRamp || new SoftCliff(x, z).Active))) return;
+                closest = distance;
+                selected = new Vector2Int(x, z);
+            }
         }
 
         private bool TryPickBridge(Ray ray, float planeDistance, out Vector2Int tile, out float nearest)
@@ -671,7 +781,7 @@ namespace XCity
             nearest = float.PositiveInfinity;
             Vector3 low = ray.GetPoint(planeDistance);
             Vector3 high = ray.GetPoint(Mathf.Max(0f, planeDistance -
-                (BridgeProfile.MaxRise + 0.40f) / Mathf.Max(0.001f, -ray.direction.y)));
+                (WorldTerrain.MaxSurfaceY + BridgeProfile.MaxRise + 0.40f) / Mathf.Max(0.001f, -ray.direction.y)));
             int x0 = Mathf.Clamp(Mathf.FloorToInt(Mathf.Min(low.x, high.x) / CellSize) - 1, 0, GridSize - 1);
             int x1 = Mathf.Clamp(Mathf.FloorToInt(Mathf.Max(low.x, high.x) / CellSize) + 1, 0, GridSize - 1);
             int z0 = Mathf.Clamp(Mathf.FloorToInt(Mathf.Min(low.z, high.z) / CellSize) - 1, 0, GridSize - 1);
@@ -711,6 +821,9 @@ namespace XCity
             bool firstSample = _stroke.Count == 0 && !_strokeCostLabel.gameObject.activeSelf;
             if (_stroke.Count == 0) _strokeBudget = _city.Money;
             bool wasOverBudget = _strokeOverBudget;
+            bool changedSlope = BlocksBuildingOnSlope &&
+                (_stroke.Count == 0 || WorldTerrain.IsSlope(destination.x, destination.y) !=
+                    WorldTerrain.IsSlope(_lastStrokeSample.x, _lastStrokeSample.y));
             Vector2Int cursor = _stroke.Count == 0 ? destination : _lastStrokeSample;
             int stepsX = Mathf.Abs(destination.x - cursor.x);
             int stepsY = Mathf.Abs(destination.y - cursor.y);
@@ -735,11 +848,15 @@ namespace XCity
                 AddStrokeCell(cursor);
             }
             _lastStrokeSample = destination;
-            if (_activeTool == BuildTool.Road && !wasOverBudget && _strokeOverBudget)
+            if (_activeTool == BuildTool.Road && (_activeRoadType == RoadType.OneWay || (!wasOverBudget && _strokeOverBudget)))
                 RefreshStrokePreview();
-            if (firstSample) RefreshHUD();
+            if (firstSample || changedSlope) RefreshHUD();
             else UpdateStrokeCost();
         }
+
+        private bool BlocksBuildingOnSlope =>
+            _activeTool != BuildTool.Pan && _activeTool != BuildTool.Road &&
+            _activeTool != BuildTool.Bridge && _activeTool != BuildTool.Bulldoze;
 
         private CellType StrokeType => _activeTool switch
         {
@@ -754,17 +871,34 @@ namespace XCity
 
         private void AddStrokeCell(Vector2Int cell)
         {
+            if (_activeTool == BuildTool.Road && _activeRoadType == RoadType.OneWay)
+            {
+                if (_roadTrace.Count == 0) _roadTrace.Add(cell);
+                else
+                {
+                    Vector2Int previous = _roadTrace[_roadTrace.Count - 1];
+                    if (previous != cell)
+                    {
+                        RoadConnections exit = RoadCatalog.Direction(cell.x - previous.x, cell.y - previous.y);
+                        _strokeRoadExits[previous] = _strokeRoadExits[cell] = exit;
+                        _roadTrace.Add(cell);
+                    }
+                }
+            }
             if (!_strokeCells.Add(cell)) return;
 
             int index = _stroke.Count;
             _stroke.Add(cell);
-            Material material = QuoteStrokeMarker(cell);
+            Material material = _activeTool == BuildTool.Road && _activeRoadType == RoadType.OneWay
+                ? _invalidPreviewMat : QuoteStrokeMarker(cell);
             ShowStreetPreview(index, cell, material, PreviewRise(cell));
         }
 
         private Material QuoteStrokeMarker(Vector2Int cell)
         {
-            if (!_city.TryQuoteCell(cell.x, cell.y, StrokeType, _activeBuildingModel, out int cost, out int bridge, _strokeBudget))
+            _strokeRoadExits.TryGetValue(cell, out RoadConnections exit);
+            if (!_city.TryQuoteCell(cell.x, cell.y, StrokeType, _activeBuildingModel, out int cost, out int bridge, _strokeBudget,
+                _activeRoadType, exit))
                 return _invalidPreviewMat;
 
             if (_activeTool == BuildTool.Bulldoze)
@@ -811,7 +945,10 @@ namespace XCity
         {
             if (_activeTool == BuildTool.Bulldoze && _city.TryGetBridgeProfile(cell.x, cell.y, out BridgeProfile bridge))
                 return Mathf.Max(bridge.Middle, Mathf.Max(bridge.Start, bridge.End));
-            return 0f;
+            if (_city.TryGetBridgeProfile(cell.x, cell.y, out BridgeProfile deck)) return deck.Middle;
+            if (!WorldTerrain.IsLand(cell.x, cell.y))
+                return WorldTerrain.SurfaceY(cell.x, cell.y) + BridgeProfile.WaterSurface;
+            return WorldTerrain.SurfaceY(cell.x, cell.y);
         }
 
         private void UpdateBridgePreview(Vector2Int pointer)
@@ -821,7 +958,7 @@ namespace XCity
             Vector2Int delta = pointer - start;
             bool alongX = Mathf.Abs(delta.x) >= Mathf.Abs(delta.y);
             var end = alongX ? new Vector2Int(pointer.x, start.y) : new Vector2Int(start.x, pointer.y);
-            BridgeQuote quote = _city.QuoteBridge(start.x, start.y, end.x, end.y, out int cost);
+            BridgeQuote quote = _city.QuoteBridge(start.x, start.y, end.x, end.y, out int cost, _activeRoadType);
             bool sameQuote = _stroke.Count > 0 && quote == _bridgeQuote;
             if (sameQuote && end == _bridgeEnd && cost == _strokeCost) return;
             bool hintChanged = !sameQuote && !(HasBridgePrice &&
@@ -841,7 +978,9 @@ namespace XCity
                 Vector2Int tile = start + step * i;
                 _stroke.Add(tile);
                 float rise = i > 0 && i < Mathf.Abs(span)
-                    ? BridgeProfile.Rise(i - 0.5f, Mathf.Abs(span) - 1) : 0f;
+                    ? BridgeProfile.TerrainDeck(i - 0.5f, Mathf.Abs(span) - 1,
+                        WorldTerrain.SurfaceY(start.x, start.y), WorldTerrain.SurfaceY(end.x, end.y))
+                    : WorldTerrain.SurfaceY(tile.x, tile.y);
                 ShowStreetPreview(i, tile, quote == BridgeQuote.Ready ? _roadPreviewMat : _invalidPreviewMat, rise);
             }
             if (hintChanged) RefreshHUD();
@@ -877,6 +1016,10 @@ namespace XCity
             if (index == _roadMarkers.Count) CreateStreetMarker();
             MeshRenderer preview = _roadMarkers[index];
             if (preview.sharedMaterial != material) preview.sharedMaterial = material;
+            bool onGrade = _activeTool != BuildTool.Bridge &&
+                (new SoftCliff(cell.x, cell.y).Active || _city.GetRoadGrade(cell.x, cell.y).IsRamp);
+            float markerWidth = CellSize * (onGrade ? 0.40f : 0.98f);
+            preview.transform.localScale = new Vector3(markerWidth, 0.06f, markerWidth);
             preview.transform.position = new Vector3((cell.x + 0.5f) * CellSize, 0.15f + rise, (cell.y + 0.5f) * CellSize);
             preview.gameObject.SetActive(true);
         }
@@ -885,7 +1028,10 @@ namespace XCity
         {
             if (_activeTool == BuildTool.Road && _strokeOverBudget) return false;
             CellType type = StrokeType;
-            if (!_city.TryApplyBuild(GetStrokeCells(), type, _activeBuildingModel)) return false;
+            bool applied = type == CellType.Road
+                ? _city.TryBuildRoad(GetStrokeCells(), _activeRoadType)
+                : _city.TryApplyBuild(GetStrokeCells(), type, _activeBuildingModel);
+            if (!applied) return false;
             _cityDirty = true;
             if (_activeTool == BuildTool.Bulldoze) _audio?.PlayBulldoze();
             else _audio?.PlayBuild();
@@ -894,7 +1040,8 @@ namespace XCity
 
         private IEnumerable<(int X, int Z)> GetStrokeCells()
         {
-            foreach (Vector2Int point in _stroke)
+            var path = _activeTool == BuildTool.Road && _activeRoadType == RoadType.OneWay ? _roadTrace : _stroke;
+            foreach (Vector2Int point in path)
                 yield return (point.x, point.y);
         }
 
@@ -1062,7 +1209,11 @@ namespace XCity
 
             void SetCorner(int index, float u, float v)
             {
-                float grade = raised ? profile.HeightAt(profile.Axis == CitySimulation.BridgeAlongX ? u : v) : 0f;
+                float grade = raised ? profile.HeightAt(profile.Axis == CitySimulation.BridgeAlongX ? u : v)
+                    : cell.Type == CellType.Road
+                        ? new SoftCliff(point.x, point.y).RoadY(_city.GetRoadGrade(point.x, point.y),
+                            _city.Roads.GetConnections(point.x, point.y), u - 0.5f, v - 0.5f)
+                        : WorldTerrain.SurfaceY(point.x, point.y) + new SoftCliff(point.x, point.y).Sample(u - 0.5f, v - 0.5f);
                 _inspectionOutline.SetPosition(index, new Vector3(x + u * CellSize, grade + 0.18f, z + v * CellSize));
             }
             _inspectionOutline.enabled = true;
@@ -1077,7 +1228,7 @@ namespace XCity
 
             string label = cell.Model != BuildingModel.Default ? BuildingCatalog.Get(cell.Model).Name : type switch
             {
-                CellType.Road => cell.IsBridge ? "Cầu đường bộ" : "Đường",
+                CellType.Road => cell.IsBridge ? UiText.Bridge : UiText.RoadName(cell.RoadType),
                 CellType.Residential => "Nhà ở",
                 CellType.Commercial => "Thương mại",
                 CellType.Industrial => "Công nghiệp",
@@ -1087,9 +1238,11 @@ namespace XCity
             if (type == CellType.Residential && cell.Level > 0)
                 label += $" · Cấp {cell.Level} · {BuildingCatalog.Residents(cell)} dân · Hạnh phúc {_city.GetHappiness(point.x, point.y)}%" +
                     $" · Dịch vụ: {DescribeCoverage(_city.GetCoverage(point.x, point.y))}" +
-                    (_city.HasWater(point.x, point.y) ? "" : " · Thiếu nước") +
+                    (!_city.HasWater(point.x, point.y) ? " · Thiếu nước" : _city.HasDirtyWater(point.x, point.y) ? " · Thiếu nước sạch" : "") +
                     (_city.HasSewage(point.x, point.y) ? "" : " · Thiếu thoát nước") +
                     (_city.GetTrafficLoad(point.x, point.y) > 100 ? " · Kẹt xe" : "");
+            if (cell.Model == BuildingModel.WaterPump && _city.PumpOnPollutedWater(point.x, point.y))
+                label += " · Mất nước sạch: nguồn bị ô nhiễm";
             if (type == CellType.Residential || type == CellType.Commercial)
             {
                 label += " · " + UiText.LandValueFact(_city.GetLandValue(point.x, point.y));
@@ -1326,6 +1479,9 @@ namespace XCity
                     _strokeCostLabel.gameObject.SetActive(false);
                     _shownStrokeCost = -1;
                 }
+                if (BlocksBuildingOnSlope && (Time.unscaledTime < _slopeWarningUntil ||
+                    (_stroke.Count > 0 && WorldTerrain.IsSlope(_lastStrokeSample.x, _lastStrokeSample.y))))
+                    hint = UiText.SlopeRoadOnly;
                 int unpowered = _stroke.Count == 0 ? _city.UnpoweredZones : 0;
                 if (unpowered > 0) hint = $"Thiếu điện: {unpowered} ô  |  {hint}";
                 string uxPrefix = GetUXStatusPrefix();

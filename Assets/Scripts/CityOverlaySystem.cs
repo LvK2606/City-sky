@@ -14,7 +14,10 @@ namespace XCity
         Environment,
         Happiness,
         LandValue,
-        Garbage
+        Garbage,
+        Water,
+        // Always on, separate instance: tints dirty river and lake water. Not in the overlay cycle.
+        PollutedWater
     }
 
     internal sealed class CityOverlaySystem : IDisposable
@@ -79,6 +82,7 @@ namespace XCity
                 CityOverlayMode.Environment => CityOverlayMode.Happiness,
                 CityOverlayMode.Happiness => CityOverlayMode.LandValue,
                 CityOverlayMode.LandValue => CityOverlayMode.Garbage,
+                CityOverlayMode.Garbage => CityOverlayMode.Water,
                 _ => CityOverlayMode.None
             };
             SetMode(next);
@@ -93,6 +97,7 @@ namespace XCity
             CityOverlayMode.Happiness => "Hạnh phúc",
             CityOverlayMode.LandValue => UiText.LandValue,
             CityOverlayMode.Garbage => UiText.Garbage,
+            CityOverlayMode.Water => UiText.WaterSupply,
             _ => "Tắt"
         };
 
@@ -106,7 +111,8 @@ namespace XCity
         public void Update()
         {
             if (Mode == CityOverlayMode.None || Mode == CityOverlayMode.Happiness) return;
-            if (_lastTick != _city.TickCount)
+            // Pollution only moves when something is built or removed (CellChanged), not every tick.
+            if (Mode != CityOverlayMode.PollutedWater && _lastTick != _city.TickCount)
             {
                 _lastTick = _city.TickCount;
                 _dirty = true;
@@ -144,20 +150,27 @@ namespace XCity
             {
                 for (int z = _view.MinZ; z <= _view.MaxZ; z++)
                 {
-                    if (!WorldTerrain.IsLand(x, z)) continue;
                     CityCell cell = _city.GetCell(x, z);
-                    if (cell.Type == CellType.Road) continue;
+                    Color32 color;
+                    float size = half;
+                    if (!WorldTerrain.IsLand(x, z))
+                    {
+                        if (Mode != CityOverlayMode.PollutedWater || cell.IsBridge || !_city.IsPollutedWater(x, z)) continue;
+                        color = new Color32(92, 98, 58, 255); // Murky brown-green, whole cell so tiles join.
+                        size = _cellSize * 0.5f;
+                    }
+                    else if (Mode == CityOverlayMode.PollutedWater || cell.Type == CellType.Road ||
+                        !TryPickOverlayColor(x, z, cell, out color)) continue;
 
-                    if (!TryPickOverlayColor(x, z, cell, out Color32 color)) continue;
-
-                    Vector3 center = new Vector3((x + 0.5f) * _cellSize, 0f, (z + 0.5f) * _cellSize);
-                    float y = cell.Height > 0f ? CityChunkRenderer.BuildingBase + cell.Height + 0.14f : OverlayY;
+                    Vector3 center = new Vector3((x + 0.5f) * _cellSize, WorldTerrain.SurfaceY(x, z), (z + 0.5f) * _cellSize);
+                    float y = OverlayY; // Always on the ground; the overlay shader draws it over buildings.
+                    if (WorldTerrain.IsFreshWater(x, z)) y += BridgeProfile.WaterSurface;
                     _builder.SetFrame(center, 0);
                     _builder.AddQuad(
-                        new Vector3(-half, y, -half),
-                        new Vector3(-half, y, half),
-                        new Vector3(half, y, half),
-                        new Vector3(half, y, -half),
+                        new Vector3(-size, y, -size),
+                        new Vector3(-size, y, size),
+                        new Vector3(size, y, size),
+                        new Vector3(size, y, -size),
                         Vector3.up, color);
                 }
             }
@@ -170,6 +183,23 @@ namespace XCity
             color = default;
             switch (Mode)
             {
+                case CityOverlayMode.Water:
+                    if (cell.Model == BuildingModel.WaterPump)
+                    {
+                        color = _city.PumpOnPollutedWater(x, z) ? new Color32(214, 150, 52, 255) : new Color32(52, 150, 245, 255);
+                        return true;
+                    }
+                    if (cell.Model == BuildingModel.SewagePlant)
+                    {
+                        color = new Color32(150, 100, 220, 255);
+                        return true;
+                    }
+                    if (cell.Type != CellType.Residential && cell.Type != CellType.Commercial && cell.Type != CellType.Industrial)
+                        return false;
+                    color = !_city.HasWater(x, z) ? new Color32(236, 56, 86, 255) :
+                        _city.HasDirtyWater(x, z) ? new Color32(240, 196, 52, 255) : new Color32(58, 206, 108, 255);
+                    return true;
+
                 case CityOverlayMode.Power:
                     if (cell.Type == CellType.PowerPlant)
                     {

@@ -1,7 +1,7 @@
 name: XCity Native Web (no Unity)
 on:
   push:
-    branches: [main]
+    branches: [main, web-parity-20261128]
     paths: ['WebNative/**','Assets/Scripts/**','Tests/**','.github/workflows/build-native-web.yml']
   workflow_dispatch:
 permissions:

@@ -56,13 +56,7 @@ namespace XCity
             _bloom.enabled.value = level >= 2;
             _vignette.enabled.value = level >= 2;
             _ambientOcclusion.enabled.value = level >= 3;
-#if UNITY_WEBGL && !UNITY_EDITOR
-            // The scalable implementation needs a render context for its support check;
-            // PostProcessLayer performs that check during rendering. Do not pass null.
-            bool useOcclusion = level >= 3;
-#else
-            bool useOcclusion = _ambientOcclusion.enabled.value && _ambientOcclusion.IsEnabledAndSupported(null);
-#endif
+            bool useOcclusion = _ambientOcclusion.IsEnabledAndSupported(null);
             _cam.allowHDR = true;
             // Keep 4x MSAA at High. Built-in MSVO consumes single-sample depth at Ultra.
             _cam.allowMSAA = _originalMsaa && !useOcclusion;
@@ -113,12 +107,7 @@ namespace XCity
             _vignette.smoothness.Override(0.45f);
 
             _ambientOcclusion = _postProcessProfile.AddSettings<AmbientOcclusion>();
-#if UNITY_WEBGL && !UNITY_EDITOR
-            // WebGL 2 has no compute shaders; retain screen-space AO where supported.
-            _ambientOcclusion.mode.Override(AmbientOcclusionMode.ScalableAmbientObscurance);
-#else
             _ambientOcclusion.mode.Override(AmbientOcclusionMode.MultiScaleVolumetricObscurance);
-#endif
             _ambientOcclusion.intensity.Override(0.45f);
             _ambientOcclusion.ambientOnly.Override(false);
 

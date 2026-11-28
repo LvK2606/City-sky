@@ -1,9 +1,6 @@
 using System;
 using System.IO;
 using System.Threading.Tasks;
-#if UNITY_WEBGL && !UNITY_EDITOR
-using System.Runtime.InteropServices;
-#endif
 
 namespace XCity
 {
@@ -40,17 +37,6 @@ namespace XCity
             public Task<bool> Pending = Task.FromResult(true);
 
             public SaveSlot(string path) => Path = path;
-        }
-
-#if UNITY_WEBGL && !UNITY_EDITOR
-        [DllImport("__Internal")]
-        private static extern void XCityFlushStorage();
-#endif
-        private static void FlushWebStorage()
-        {
-#if UNITY_WEBGL && !UNITY_EDITOR
-            XCityFlushStorage();
-#endif
         }
 
         private readonly string _directory;
@@ -100,7 +86,6 @@ namespace XCity
                     if (HasSave(1) || (!File.Exists(legacy.Path) && !File.Exists(legacy.Backup)))
                     {
                         File.WriteAllText(done, "");
-                        FlushWebStorage();
                         return true;
                     }
                     File.WriteAllText(pending, "");
@@ -112,7 +97,6 @@ namespace XCity
                 AddLegacyHeader(slot.Path, defaultName);
                 AddLegacyHeader(slot.Backup, defaultName);
                 File.Move(pending, done);
-                FlushWebStorage();
                 return true;
             }
             catch (Exception ex) when (IsSaveError(ex))
@@ -127,19 +111,6 @@ namespace XCity
             if (File.Exists(source) && !File.Exists(destination)) File.Move(source, destination);
         }
 
-        // The browser's Emscripten filesystem does not guarantee File.Replace support.
-        // Preserve a valid backup before replacing the primary; flush only after completion.
-        private static void ReplaceFile(string source, string destination, string backup)
-        {
-#if UNITY_WEBGL && !UNITY_EDITOR
-            if (backup != null) File.Copy(destination, backup, true);
-            File.Copy(source, destination, true);
-            File.Delete(source);
-#else
-            File.Replace(source, destination, backup);
-#endif
-        }
-
         private void AddLegacyHeader(string path, string defaultName)
         {
             if (!File.Exists(path)) return;
@@ -152,7 +123,7 @@ namespace XCity
             var summary = Summarize(city, defaultName, File.GetLastWriteTimeUtc(path));
             string temporary = path + ".migration.tmp";
             WriteDocument(temporary, summary, json);
-            ReplaceFile(temporary, path, null);
+            File.Replace(temporary, path, null);
         }
 
         public CitySaveSummary ReadSummary(int number)
@@ -264,12 +235,6 @@ namespace XCity
             if (!slot.Pending.IsCompleted) return false;
             CitySnapshot snapshot = city.CreateSnapshot();
             CitySaveSummary summary = Summarize(city, name, DateTime.UtcNow);
-#if UNITY_WEBGL && !UNITY_EDITOR
-            // WebGL has no managed worker threads. Keep the original snapshot and save format.
-            bool written = WriteSnapshot(slot, snapshot, summary);
-            slot.Pending = Task.FromResult(written);
-            return written;
-#else
             // JsonUtility supports worker threads with a private snapshot.
             slot.Pending = Task.Run(() =>
             {
@@ -281,7 +246,6 @@ namespace XCity
                 }
             });
             return true;
-#endif
         }
 
         private CitySaveSummary Summarize(CitySimulation city, string name, DateTime savedAt) =>
@@ -301,11 +265,10 @@ namespace XCity
                 Directory.CreateDirectory(_directory);
                 WriteDocument(slot.Temporary, summary, _encode(snapshot));
                 if (File.Exists(slot.Path))
-                    ReplaceFile(slot.Temporary, slot.Path, slot.PrimaryValid ? slot.Backup : null);
+                    File.Replace(slot.Temporary, slot.Path, slot.PrimaryValid ? slot.Backup : null);
                 else
                     File.Move(slot.Temporary, slot.Path);
                 slot.PrimaryValid = true;
-                FlushWebStorage();
                 return true;
             }
             catch (Exception ex) when (IsSaveError(ex))
@@ -336,7 +299,6 @@ namespace XCity
                 File.Delete(slot.Path);
                 slot.PrimaryValid = false;
                 slot.Pending = Task.FromResult(true);
-                FlushWebStorage();
                 return true;
             }
             catch (Exception ex) when (IsSaveError(ex))

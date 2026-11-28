@@ -60,4 +60,4 @@ namespace UnityEngine {
     }
 }
 namespace UnityEngine.Rendering { public enum IndexFormat { UInt16,UInt32 } }
-namespace XCity { internal static class CityChunkRenderer { internal const float BuildingBase=0.1f; } }
+namespace XCity { internal static class CityChunkRenderer { internal const float BuildingBase=0.1f; internal const float RoadY=0.048f; } }

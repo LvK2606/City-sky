@@ -16,3 +16,6 @@ Visual QA after 0f69a60: fixed ArcRotateCamera retargeting that reset radius and
 Visual QA follow-up: ported original architecture surface categories, mortar and roof seams, contact shading, reflected glass, vertex wind and deterministic window/light emission using a Babylon material plugin. Browser gate additionally measures screenshot light pixels and day/night luminance; this is not a substitute for same-view APK comparison.
 
 Mobile boot recovery: explicit startup overlay before any JS/WASM, retry with integrity, visible error details, responsive menu, device-adaptive render quality and safe WebGL1 mode. Partial trimming retains XCity.Web and tests JSON save/load. CI cold-starts a separate emulated Android Pixel 5 in portrait and checks recoverable script failure. Emulation is not physical Android validation.
+
+
+Upstream parity candidate (2026-11-28): imports source core/schema 16, original road types, terrace and coast mesh methods, save import/export. Browser/physical APK comparison not yet certified. Keep Babylon.js because this existing project already implements the hybrid architecture; no Unity runtime required.

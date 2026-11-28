@@ -7,6 +7,8 @@ namespace XCity
 {
     internal sealed class VehicleSystem : IDisposable
     {
+        private const float DeadlockSeconds = 4f;
+        private const float StoppedSpeed = 0.05f;
         private const int MaxVehicles = 76;
         private const float RecountInterval = 1.0f;
         private const float SpawnInterval = 0.20f;
@@ -51,6 +53,8 @@ namespace XCity
             public float T;
             public float Speed;
             public float CurrentSpeed;
+            public Vehicle BlockedBy;
+            public float WaitSeconds;
             public float WheelAngle;
             public float Pitch;
             public float Roll;
@@ -126,11 +130,11 @@ namespace XCity
 
         private Vector3 ComputeWorldPos(Vehicle v)
         {
-            ComputeCurve(v.Cell, v.InDir, v.OutDir, out Vector3 p0, out Vector3 p1, out Vector3 p2);
+            ComputeCurve(v, out Vector3 p0, out Vector3 p1, out Vector3 p2);
             float u = 1f - v.T;
             Vector3 pos = u * u * p0 + 2f * u * v.T * p1 + v.T * v.T * p2;
             Vector3 tangent = 2f * u * (p1 - p0) + 2f * v.T * (p2 - p1);
-            CityChunkRenderer.ApplyBridgeGrade(_city, v.Cell, _cellSize, ref pos, ref tangent);
+            CityChunkRenderer.ApplyRoadGrade(_city, v.Cell, _cellSize, ref pos, ref tangent);
             return pos;
         }
 
@@ -140,7 +144,7 @@ namespace XCity
             _cellSize = cellSize;
 
             float span = CitySimulation.GridSize * cellSize;
-            _mapBounds = new Bounds(new Vector3(span * 0.5f, (5f + BridgeProfile.MaxRise) * 0.5f, span * 0.5f), new Vector3(span, 5f + BridgeProfile.MaxRise, span));
+            _mapBounds = new Bounds(new Vector3(span * 0.5f, (5f + BridgeProfile.MaxRise + WorldTerrain.MaxSurfaceY) * 0.5f, span * 0.5f), new Vector3(span, 5f + BridgeProfile.MaxRise + WorldTerrain.MaxSurfaceY, span));
 
             _mesh = new Mesh { name = "CityVehicles" };
             _mesh.MarkDynamic();
@@ -177,8 +181,7 @@ namespace XCity
             {
                 var cell = _vehicles[i].Cell;
                 if (view.Contains(cell.x, cell.y)) continue;
-                _vehicles.RemoveAt(i);
-                _topologyDirty = true;
+                RemoveVehicleAt(i);
             }
         }
 
@@ -209,8 +212,7 @@ namespace XCity
 
             while (_vehicles.Count > _targetCount)
             {
-                _vehicles.RemoveAt(_vehicles.Count - 1);
-                _topologyDirty = true;
+                RemoveVehicleAt(_vehicles.Count - 1);
             }
 
             if (_vehicles.Count < _targetCount)
@@ -243,6 +245,7 @@ namespace XCity
                     }
                 }
 
+                Vehicle blocker = null;
                 Vector2Int nextCell = v.Cell + Dir2D[v.OutDir];
                 for (int j = 0; j < _vehicles.Count; j++)
                 {
@@ -255,11 +258,11 @@ namespace XCity
                         {
                             float gap = other.T - v.T;
                             if (gap < minGapSame)
-                                desiredSpeed = gap < minGapSame * 0.60f ? 0f : Mathf.Min(desiredSpeed, other.CurrentSpeed * 0.82f);
+                                LimitSpeed(gap < minGapSame * 0.60f ? 0f : other.CurrentSpeed * 0.82f, other);
                         }
-                        else if (other.OutDir != v.OutDir && other.InDir != (v.OutDir ^ 1) && v.T < 0.42f && other.T >= 0.25f && other.T <= 0.78f)
+                        else if (VehicleLaneRules.BlocksAcrossCell(v.OutDir, other.InDir, other.OutDir, v.T, other.T))
                         {
-                            desiredSpeed = 0f;
+                            LimitSpeed(0f, other);
                         }
                     }
                     else if (other.Cell == nextCell)
@@ -269,20 +272,37 @@ namespace XCity
                             float gap = (1f - v.T) + other.T;
                             float minGapNext = minGapSame - 0.04f;
                             if (gap < minGapNext)
-                                desiredSpeed = gap < minGapNext * 0.60f ? 0f : Mathf.Min(desiredSpeed, other.CurrentSpeed * 0.82f);
+                                LimitSpeed(gap < minGapNext * 0.60f ? 0f : other.CurrentSpeed * 0.82f, other);
                         }
-                        else if (other.InDir != (v.OutDir ^ 1) && (1f - v.T) < 0.38f && other.T >= 0.12f && other.T <= 0.88f)
+                        else if (VehicleLaneRules.BlocksEntry(v.OutDir, other.InDir, other.OutDir, v.T, other.T,
+                            (int)_city.Roads.GetConnections(nextCell.x, nextCell.y)))
                         {
-                            desiredSpeed = 0f;
+                            LimitSpeed(0f, other);
                         }
                     }
                 }
 
                 float prevSpeed = v.CurrentSpeed;
                 v.CurrentSpeed = Mathf.MoveTowards(v.CurrentSpeed, desiredSpeed, 9f * dt);
+                v.BlockedBy = blocker;
+                v.WaitSeconds = blocker != null && v.CurrentSpeed <= StoppedSpeed ? v.WaitSeconds + dt : 0f;
+                if (v.WaitSeconds >= DeadlockSeconds && IsWaitingInCycle(v))
+                {
+                    // shortcut: clear one vehicle in a closed wait cycle; normal spawning fills the slot.
+                    // Never force a car through a blocker or remove traffic that's merely queued.
+                    RemoveVehicleAt(i);
+                    continue;
+                }
                 float accel = (v.CurrentSpeed - prevSpeed) / dt;
 
-                ComputeCurve(v.Cell, v.InDir, v.OutDir, out Vector3 p0, out Vector3 p1, out Vector3 p2);
+                void LimitSpeed(float limit, Vehicle other)
+                {
+                    if (limit >= desiredSpeed) return;
+                    desiredSpeed = limit;
+                    blocker = other;
+                }
+
+                ComputeCurve(v, out Vector3 p0, out Vector3 p1, out Vector3 p2);
                 float length = (Vector3.Distance(p1, p0) + Vector3.Distance(p2, p1) + Vector3.Distance(p2, p0)) * 0.5f;
                 float distMoved = v.CurrentSpeed * dt;
                 v.T += distMoved / Mathf.Max(length, 0.1f);
@@ -309,8 +329,7 @@ namespace XCity
 
                     if (!_view.Contains(v.Cell.x, v.Cell.y) || !IsRoad(v.Cell.x, v.Cell.y))
                     {
-                        _vehicles.RemoveAt(i);
-                        _topologyDirty = true;
+                        RemoveVehicleAt(i);
                         continue;
                     }
 
@@ -319,11 +338,11 @@ namespace XCity
                     if (v.Route != null && ++v.RouteStep >= v.Route.Count)
                     {
                         // Arrived: the car parks at its destination and frees a slot for a new trip.
-                        _vehicles.RemoveAt(i);
-                        _topologyDirty = true;
+                        RemoveVehicleAt(i);
                         continue;
                     }
                     v.OutDir = v.Route != null ? v.Route[v.RouteStep] : ChooseOutDir(v.Cell.x, v.Cell.y, v.InDir, v.Template.IsFireTruck);
+                    if (v.OutDir < 0) RemoveVehicleAt(i);
                 }
             }
 
@@ -394,6 +413,26 @@ namespace XCity
             return fallback;
         }
 
+        private void RemoveVehicleAt(int index)
+        {
+            Vehicle vehicle = _vehicles[index];
+            vehicle.BlockedBy = null;
+            vehicle.WaitSeconds = 0f;
+            _vehicles.RemoveAt(index);
+            _topologyDirty = true;
+        }
+
+        private static bool IsWaitingInCycle(Vehicle start)
+        {
+            Vehicle current = start.BlockedBy;
+            for (int i = 0; i < MaxVehicles && current != null && current.WaitSeconds > 0f; i++)
+            {
+                if (current == start) return true;
+                current = current.BlockedBy;
+            }
+            return false;
+        }
+
         private bool TrySpawn()
         {
             if (_candidates.Count == 0 || _vehicles.Count >= MaxVehicles) return false;
@@ -409,7 +448,7 @@ namespace XCity
                 Vector2Int cell = cand.Cell;
                 if (_occupied.Contains(cell)) continue;
 
-                RoadConnections conns = _city.Roads.GetConnections(cell.x, cell.y);
+                RoadConnections conns = _city.Roads.GetVehicleExits(cell.x, cell.y);
                 int count = 0;
                 for (int d = 0; d < 4; d++)
                 {
@@ -425,7 +464,7 @@ namespace XCity
                 {
                     Route = route,
                     Cell = cell,
-                    InDir = outDir,
+                    InDir = SpawnHeading(cell, outDir),
                     OutDir = outDir,
                     T = 0.5f,
                     Speed = tpl.Speed,
@@ -463,21 +502,23 @@ namespace XCity
                 Vehicle v = _vehicles[i];
                 if (!_view.Contains(v.Cell.x, v.Cell.y) || !IsRoad(v.Cell.x, v.Cell.y))
                 {
-                    _vehicles.RemoveAt(i);
-                    _topologyDirty = true;
+                    RemoveVehicleAt(i);
                     continue;
                 }
 
-                RoadConnections conns = _city.Roads.GetConnections(v.Cell.x, v.Cell.y);
+                RoadConnections conns = _city.Roads.GetVehicleExits(v.Cell.x, v.Cell.y);
+                v.BlockedBy = null;
+                v.WaitSeconds = 0f;
                 v.Route = null; // the road network changed, so the planned route may be cut; wander instead
                 if (((int)conns & (1 << v.OutDir)) == 0)
                     v.OutDir = ChooseOutDir(v.Cell.x, v.Cell.y, v.InDir);
+                if (v.OutDir < 0) RemoveVehicleAt(i);
             }
         }
 
         private int ChooseOutDir(int x, int z, int inDir, bool seekFire = false)
         {
-            RoadConnections conns = _city.Roads.GetConnections(x, z);
+            RoadConnections conns = _city.Roads.GetVehicleExits(x, z);
             int reverse = inDir ^ 1;
             int count = 0;
 
@@ -511,24 +552,44 @@ namespace XCity
                     _dirScratch[count++] = d;
             }
 
-            return count == 0 ? reverse : _dirScratch[_rng.Next(count)];
+            return count != 0 ? _dirScratch[_rng.Next(count)] : ((int)conns & (1 << reverse)) != 0 ? reverse : -1;
         }
 
-        private void ComputeCurve(Vector2Int cell, int inDir, int outDir, out Vector3 p0, out Vector3 p1, out Vector3 p2)
+        private int SpawnHeading(Vector2Int cell, int exit)
         {
+            RoadConnections links = _city.Roads.GetConnections(cell.x, cell.y);
+            int degree = 0;
+            for (int direction = 0; direction < 4; direction++)
+                if (((int)links & (1 << direction)) != 0) degree++;
+            return VehicleLaneRules.SpawnHeading(exit, (int)links, degree);
+        }
+
+        private void ComputeCurve(Vehicle vehicle, out Vector3 p0, out Vector3 p1, out Vector3 p2)
+        {
+            Vector2Int cell = vehicle.Cell;
+            int inDir = vehicle.InDir, outDir = vehicle.OutDir;
             float half = _cellSize * 0.5f;
-            float offset = 0.17f * _cellSize;
+            float enterOffset = 0.17f * _cellSize, exitOffset = enterOffset;
+            if (_city.GetCell(cell.x, cell.y).RoadType == RoadType.Avenue)
+            {
+                float avenueOffset = (vehicle.Phase < Mathf.PI ? 0.10f : 0.29f) * _cellSize;
+                if (IsAvenue(cell - Dir2D[inDir])) enterOffset = avenueOffset;
+                if (IsAvenue(cell + Dir2D[outDir])) exitOffset = avenueOffset;
+            }
             Vector3 center = new Vector3((cell.x + 0.5f) * _cellSize, 0.05f, (cell.y + 0.5f) * _cellSize);
 
-            p0 = center - Dir3D[inDir] * half + Right3D[inDir] * offset;
-            p2 = center + Dir3D[outDir] * half + Right3D[outDir] * offset;
+            p0 = center - Dir3D[inDir] * half + Right3D[inDir] * enterOffset;
+            p2 = center + Dir3D[outDir] * half + Right3D[outDir] * exitOffset;
 
             if (inDir == outDir)
                 p1 = (p0 + p2) * 0.5f;
             else if (outDir == (inDir ^ 1))
                 p1 = center;
             else
-                p1 = center + Right3D[inDir] * offset + Right3D[outDir] * offset;
+                p1 = center + Right3D[inDir] * enterOffset + Right3D[outDir] * exitOffset;
+
+            bool IsAvenue(Vector2Int point) => (uint)point.x < CitySimulation.GridSize &&
+                (uint)point.y < CitySimulation.GridSize && _city.GetCell(point.x, point.y).RoadType == RoadType.Avenue;
         }
 
         private void RenderVehicles()
@@ -591,13 +652,13 @@ namespace XCity
             {
                 Vehicle v = _vehicles[i];
                 VehicleTemplate tpl = v.Template;
-                ComputeCurve(v.Cell, v.InDir, v.OutDir, out Vector3 p0, out Vector3 p1, out Vector3 p2);
+                ComputeCurve(v, out Vector3 p0, out Vector3 p1, out Vector3 p2);
 
                 float u = 1f - v.T;
                 Vector3 pos = u * u * p0 + 2f * u * v.T * p1 + v.T * v.T * p2;
                 Vector3 tangent = 2f * u * (p1 - p0) + 2f * v.T * (p2 - p1);
                 if (tangent.sqrMagnitude < 1e-6f) tangent = p2 - p0;
-                CityChunkRenderer.ApplyBridgeGrade(_city, v.Cell, _cellSize, ref pos, ref tangent);
+                CityChunkRenderer.ApplyRoadGrade(_city, v.Cell, _cellSize, ref pos, ref tangent);
                 Quaternion pathRot = tangent.sqrMagnitude > 1e-6f
                     ? Quaternion.LookRotation(tangent.normalized, Vector3.up)
                     : Quaternion.identity;

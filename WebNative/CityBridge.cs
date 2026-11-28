@@ -13,7 +13,8 @@ public sealed class CityBridge {
     private bool overlay;
     [JSInvokable] public void Overlay(bool enabled){overlay=enabled;visible.Clear();}
     [JSInvokable] public int[] Preview(){WorldTerrain.Use(MapSpec.Classic);city=XCityPreviewCity.Create();visible.Clear();return new[]{256,256};}
-    [JSInvokable] public bool Bridge(int x,int z,int tx,int tz)=>Inside(x,z)&&Inside(tx,tz)&&city.TryBuildBridge(x,z,tx,tz);
+    [JSInvokable] public bool Bridge(int x,int z,int tx,int tz)=>BridgeTyped(x,z,tx,tz,0);
+    [JSInvokable] public bool BridgeTyped(int x,int z,int tx,int tz,int road)=>Inside(x,z)&&Inside(tx,tz)&&Enum.IsDefined(typeof(RoadType),road)&&city.TryBuildBridge(x,z,tx,tz,(RoadType)road);
     [JSInvokable] public void Funding(int service,int rate){if(Enum.IsDefined(typeof(BudgetService),service))city.SetFunding((BudgetService)service,rate);}
     [JSInvokable] public void ResetView()=>visible.Clear();
     [JSInvokable] public string TerrainAtlas(){
@@ -46,7 +47,7 @@ public sealed class CityBridge {
         var roads=new List<int>();for(int a=Math.Max(0,x-22);a<=Math.Min(Size-1,x+22);a++)for(int q=Math.Max(0,z-22);q<=Math.Min(Size-1,z+22);q++)if(Road(a,q)&&city.Roads.GetConnections(a,q)!=RoadConnections.None)roads.Add(a*Size+q);
         var output=new List<TrafficRoute>();if(roads.Count<2)return output.ToArray();var rng=new Random(x*997+z);
         for(int i=0;i<36&&output.Count<16;i++){int a=roads[rng.Next(roads.Count)],q=roads[rng.Next(roads.Count)];var path=new List<int>();if(a==q||!city.Roads.TryFindPath(a/Size,a%Size,q/Size,q%Size,path,3000)||path.Count<3)continue;
-            output.Add(new(path.ToArray(),path.Select(p=>city.TryGetBridgeProfile(p/Size,p%Size,out var bp)?bp.Middle+.048f:.048f).ToArray()));}
+            output.Add(new(path.ToArray(),path.Select(p=>city.TryGetBridgeProfile(p/Size,p%Size,out var bp)?bp.Middle+.048f:WorldTerrain.SurfaceY(p/Size,p%Size)+.048f).ToArray()));}
         return output.ToArray();
     }
     private Stats GetStats()=>new(city.Money,city.Population,city.TickCount,city.LastNetIncome,city.ResidentialDemand,city.CommercialDemand,city.IndustrialDemand,city.AverageHappiness,city.Jobs);
@@ -58,18 +59,21 @@ public sealed class CityBridge {
     [JSInvokable] public Stats NewCity(int style,int seed){WorldTerrain.Use(new MapSpec((MapStyle)Math.Clamp(style,0,2),seed));city=new CitySimulation((uint)Math.Max(1,seed));visible.Clear();return GetStats();}
     [JSInvokable] public Stats Tick(){city.Tick();return GetStats();}
     [JSInvokable] public bool Build(int x,int z,int type,int model)=>Inside(x,z)&&Enum.IsDefined(typeof(CellType),type)&&Enum.IsDefined(typeof(BuildingModel),model)&&city.TrySetCell(x,z,(CellType)type,(BuildingModel)model);
-    [JSInvokable] public bool BuildRoad(int x,int z,int tx,int tz){
-        if(!Inside(x,z)||!Inside(tx,tz))return false;
+    [JSInvokable] public bool BuildRoad(int x,int z,int tx,int tz)=>BuildRoadTyped(x,z,tx,tz,0);
+    [JSInvokable] public bool BuildRoadTyped(int x,int z,int tx,int tz,int road){
+        if(!Inside(x,z)||!Inside(tx,tz)||!Enum.IsDefined(typeof(RoadType),road))return false;
         var points=new List<(int X,int Z)>();int dx=Math.Sign(tx-x),dz=Math.Sign(tz-z);
         for(int a=x;;a+=dx){points.Add((a,z));if(a==tx)break;}
         for(int a=z;a!=tz;){a+=dz;points.Add((tx,a));}
-        return city.TryApplyBuild(points,CellType.Road);
+        return city.TryBuildRoad(points,(RoadType)road);
     }
     [JSInvokable] public bool Undo()=>city.TryUndoBuild();
     [JSInvokable] public bool Loan()=>city.TryTakeLoan();
     [JSInvokable] public void Tax(int zone,int rate){if(Enum.IsDefined(typeof(TaxZone),zone))city.SetTaxRate((TaxZone)zone,rate);}
     [JSInvokable] public string Save()=>JsonSerializer.Serialize(city.CreateSnapshot(),Json);
-    [JSInvokable] public bool Load(string json){try{var s=JsonSerializer.Deserialize<CitySnapshot>(json,Json);if(!CitySimulation.TryRestore(s,out var restored))return false;city=restored;visible.Clear();return true;}catch{return false;}}
+    [JSInvokable] public bool Load(string json){try{using var doc=JsonDocument.Parse(json);var root=doc.RootElement;var s=(root.TryGetProperty("city",out var nested)?nested:root).Deserialize<CitySnapshot>(Json);if(!CitySimulation.TryRestore(s,out var restored))return false;city=restored;visible.Clear();return true;}catch{return false;}}
+    [JSInvokable] public int Schema()=>CitySimulation.CurrentSchemaVersion;
+    [JSInvokable] public float Elevation(int x,int z)=>Inside(x,z)?WorldTerrain.SurfaceY(x,z):0f;
     [JSInvokable] public int[] Start()=>new[]{WorldTerrain.Start.X,WorldTerrain.Start.Z};
     private static bool Inside(int x,int z)=>x>=0&&z>=0&&x<Size&&z<Size;
     private bool Road(int x,int z)=>Inside(x,z)&&city.GetCell(x,z).Type==CellType.Road;
@@ -79,7 +83,7 @@ public sealed class CityBridge {
     }
     private ulong Signature(int cx,int cz){
         ulong hash=14695981039346656037UL;
-        unchecked { for(int x=cx*Chunk-1;x<cx*Chunk+Chunk+1;x++)for(int z=cz*Chunk-1;z<cz*Chunk+Chunk+1;z++){if(!Inside(x,z))continue;var c=city.GetCell(x,z);hash=(hash^(uint)c.Type)*1099511628211UL;hash=(hash^(uint)c.Model)*1099511628211UL;hash=(hash^(uint)c.Level)*1099511628211UL;hash=(hash^(uint)BitConverter.SingleToInt32Bits(c.Height))*1099511628211UL;hash=(hash^(uint)city.Roads.GetConnections(x,z))*1099511628211UL;}}
+        unchecked { for(int x=cx*Chunk-1;x<cx*Chunk+Chunk+1;x++)for(int z=cz*Chunk-1;z<cz*Chunk+Chunk+1;z++){if(!Inside(x,z))continue;var c=city.GetCell(x,z);hash=(hash^(uint)c.Type)*1099511628211UL;hash=(hash^(uint)c.Model)*1099511628211UL;hash=(hash^(uint)c.Level)*1099511628211UL;hash=(hash^(uint)BitConverter.SingleToInt32Bits(c.Height))*1099511628211UL;hash=(hash^(uint)city.Roads.GetConnections(x,z))*1099511628211UL;hash=(hash^(uint)c.RoadType)*1099511628211UL;hash=(hash^(uint)c.OneWayExit)*1099511628211UL;}}
         return hash;
     }
     [JSInvokable] public Frame View(int x,int z,int radius){
@@ -98,12 +102,12 @@ public sealed class CityBridge {
         var ground=new MeshBuilder();var objects=new MeshBuilder(true);var water=new MeshBuilder();
         var streets=new NativeSurfaceGeometry(city);
         for(int x=cx*Chunk;x<(cx+1)*Chunk;x++)for(int z=cz*Chunk;z<(cz+1)*Chunk;z++){
-            var c=city.GetCell(x,z);float wx=x*4f,wz=z*4f;var center=new Vector3(wx+2,0,wz+2);
+            var c=city.GetCell(x,z);float wx=x*4f,wz=z*4f;var center=new Vector3(wx+2,WorldTerrain.SurfaceY(x,z),wz+2);
             if(!WorldTerrain.IsLand(x,z)){
                 float shore=0;for(int dx=-2;dx<=2;dx++)for(int dz=-2;dz<=2;dz++)
                     if(WorldTerrain.IsLand(x+dx,z+dz))shore=Math.Max(shore,1f-(Math.Abs(dx)+Math.Abs(dz))/5f);
                 byte mask=(byte)(shore*255);
-                water.AddFlatQuad(wx,wz,wx+4,wz+4,-1.05f,new Color32(mask,mask,mask,255));
+                if(WorldTerrain.SurfaceY(x,z)==0f)water.AddFlatQuad(wx,wz,wx+4,wz+4,-1.05f,new Color32(mask,mask,mask,255));
             }
             streets.Emit(ground,objects,x,z,full,overlay);
             if(c.Level>0 && c.Type!=CellType.Road){

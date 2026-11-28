@@ -13,7 +13,7 @@ namespace XCity
         private const int ChunkCount = ChunkRenderScheduler.Count;
         private const int FarBlockChunks = 8;
         private const int FarBlockCount = (ChunkCount + FarBlockChunks - 1) / FarBlockChunks;
-        private const float RoadY = 0.048f;
+        internal const float RoadY = 0.048f;
         private const float CurbY = 0.106f;
         private const float PaintY = RoadY + 0.004f;
         private static readonly RoadConnections[] Directions =
@@ -135,7 +135,7 @@ namespace XCity
             CellType after = _city.GetCell(x, z).Type;
             bool roadTouch = before == CellType.Road || after == CellType.Road;
 
-            if (before != after)
+            if (before != after || roadTouch)
             {
                 MarkChunk(x, z, includeScenery: true);
                 if (roadTouch)
@@ -250,23 +250,40 @@ namespace XCity
                 {
                     CityCell cell = _city.GetCell(x, z);
                     _renderedTypes[x, z] = cell.Type;
-                    var center = new Vector3((x - startX + 0.5f) * _cellSize, 0, (z - startZ + 0.5f) * _cellSize);
+                    float elevation = WorldTerrain.SurfaceY(x, z);
+                    var center = new Vector3((x - startX + 0.5f) * _cellSize, elevation, (z - startZ + 0.5f) * _cellSize);
                     _surface.SetFrame(center, 0);
                     if (emitScenery) _props.SetFrame(center, 0);
+                    AddFreshWater(_surface, x, z, elevation);
                     if (_city.TryGetBridgeProfile(x, z, out BridgeProfile bridge))
                     {
+                        center.y = 0f; // Bridge profiles already include bank elevation.
                         AddBridge(center, bridge, full, emitScenery, x, z);
+                        AddRoadDetails(_surface, center, x, z, cell, bridge);
+                        if (emitScenery && cell.RoadType == RoadType.Boulevard)
+                            AddBoulevardTrees(center, default, x, z, bridge);
                         continue;
                     }
                     if (!WorldTerrain.IsLand(x, z)) continue;
+                    RoadGrade grade = _city.GetRoadGrade(x, z);
+                    var cliff = new SoftCliff(x, z);
                     AddCoast(x, z, cell.Type);
                     if (cell.Type == CellType.Road)
                     {
-                        if (full) AddStreet(center, x, z, emitScenery);
+                        if (grade.IsRamp || cliff.Active)
+                        {
+                            AddRamp(_surface, grade, cliff, x, z);
+                            if (emitScenery && !grade.IsRamp && cell.RoadType != RoadType.Boulevard)
+                                AddStreetScenery(center, x, z, _cellSize * 0.39f);
+                        }
+                        else if (full) AddStreet(center, x, z, emitScenery && cell.RoadType != RoadType.Boulevard);
                         else AddOverviewStreet(center, x, z);
+                        AddRoadDetails(_surface, center, x, z, cell);
+                        if (emitScenery && cell.RoadType == RoadType.Boulevard)
+                            AddBoulevardTrees(center, grade, x, z);
                     }
                     else
-                        AddLot(cell, x, z, full, emitScenery);
+                        AddLot(cell, x, z, full, emitScenery, cliff);
                 }
             }
 
@@ -292,7 +309,6 @@ namespace XCity
             int maxTileZ = Mathf.Min(endCz * ChunkSize, CitySimulation.GridSize);
 
             float half = _cellSize * 0.5f;
-            float lane = half * 0.67f;
 
             for (int x = minTileX; x < maxTileX; x++)
             {
@@ -321,15 +337,43 @@ namespace XCity
                     float z0 = (z - originZ) * _cellSize;
                     float z1 = z0 + _cellSize;
 
+                    float elevation = WorldTerrain.SurfaceY(x, z);
+                    _farSurface.SetFrame(new Vector3(x0 + half, elevation, z0 + half), 0);
+                    AddFreshWater(_farSurface, x, z, elevation);
+                    RoadGrade grade = _city.GetRoadGrade(x, z);
+                    var cliff = new SoftCliff(x, z);
+                    bool shaped = !cell.IsBridge && (grade.IsRamp || cliff.Active);
+                    if (WorldTerrain.IsLand(x, z)) AddFarWaterBank(_farSurface, x, z, grade);
+                    if (shaped)
+                    {
+                        _farSurface.SetFrame(Vector3.zero, 0);
+                        FlushSpan();
+                        _farSurface.SetFrame(new Vector3(x0 + half, elevation, z0 + half), 0);
+                        if (cell.Type == CellType.Road)
+                        {
+                            AddRamp(_farSurface, grade, cliff, x, z);
+                            AddRoadDetails(_farSurface, new Vector3(x0 + half, elevation, z0 + half), x, z, cell);
+                        }
+                        else AddSoftGround(_farSurface, cliff, GetFarTileColor(cell, x, z), x, z);
+                    }
+                    _farSurface.SetFrame(Vector3.zero, 0);
+                    if (shaped) continue;
+
                     if (_city.TryGetBridgeProfile(x, z, out BridgeProfile bridge))
                     {
                         FlushSpan();
                         Color32 roadColor = _infoView ? GetInfoRoadColor(x, z) : Asphalt;
-                        float bridgeY = bridge.Middle + RoadY;
-                        if (bridge.Axis == CitySimulation.BridgeAlongX)
-                            _farSurface.AddFlatQuad(x0, z0 + half - lane, x1, z0 + half + lane, bridgeY, roadColor);
-                        else
-                            _farSurface.AddFlatQuad(x0 + half - lane, z0, x0 + half + lane, z1, bridgeY, roadColor);
+                        int turn = bridge.Axis == CitySimulation.BridgeAlongX ? 1 : 0;
+                        _farSurface.SetFrame(new Vector3(x0 + half, 0f, z0 + half), turn);
+                        float spanLane = RoadHalfWidth(cell.RoadType);
+                        Strip(-half, 0f, bridge.Start + RoadY, bridge.Middle + RoadY);
+                        Strip(0f, half, bridge.Middle + RoadY, bridge.End + RoadY);
+                        AddRoadDetails(_farSurface, new Vector3(x0 + half, 0f, z0 + half), x, z, cell, bridge);
+                        _farSurface.SetFrame(Vector3.zero, 0);
+
+                        void Strip(float from, float to, float lower, float upper) =>
+                            _farSurface.AddQuad(new Vector3(-spanLane, lower, from), new Vector3(-spanLane, upper, to),
+                                new Vector3(spanLane, upper, to), new Vector3(spanLane, lower, from), Vector3.up, roadColor);
                         continue;
                     }
 
@@ -342,23 +386,26 @@ namespace XCity
                     if (cell.Type == CellType.Road)
                     {
                         FlushSpan();
+                        float roadHalfWidth = RoadHalfWidth(cell.RoadType);
                         Color32 groundUnderRoad = _infoView ? GetInfoGroundColor(cell, x, z) : Paving;
-                        _farSurface.AddFlatQuad(x0, z0, x1, z1, 0.007f, groundUnderRoad);
+                        _farSurface.AddFlatQuad(x0, z0, x1, z1, elevation + 0.007f, groundUnderRoad);
                         Color32 roadColor = _infoView ? GetInfoRoadColor(x, z) : Asphalt;
                         float centerX = x0 + half;
                         float centerZ = z0 + half;
                         RoadConnections links = _city.Roads.GetConnections(x, z);
-                        float rx0 = (links & RoadConnections.West) != 0 ? x0 : centerX - lane;
-                        float rx1 = (links & RoadConnections.East) != 0 ? x1 : centerX + lane;
-                        float rz0 = (links & RoadConnections.South) != 0 ? z0 : centerZ - lane;
-                        float rz1 = (links & RoadConnections.North) != 0 ? z1 : centerZ + lane;
-                        _farSurface.AddFlatQuad(rx0, centerZ - lane, rx1, centerZ + lane, RoadY, roadColor);
-                        if (rz0 < centerZ - lane || rz1 > centerZ + lane)
-                            _farSurface.AddFlatQuad(centerX - lane, rz0, centerX + lane, rz1, RoadY, roadColor);
+                        float rx0 = (links & RoadConnections.West) != 0 ? x0 : centerX - roadHalfWidth;
+                        float rx1 = (links & RoadConnections.East) != 0 ? x1 : centerX + roadHalfWidth;
+                        float rz0 = (links & RoadConnections.South) != 0 ? z0 : centerZ - roadHalfWidth;
+                        float rz1 = (links & RoadConnections.North) != 0 ? z1 : centerZ + roadHalfWidth;
+                        _farSurface.AddFlatQuad(rx0, centerZ - roadHalfWidth, rx1, centerZ + roadHalfWidth, elevation + RoadY, roadColor);
+                        if (rz0 < centerZ - roadHalfWidth || rz1 > centerZ + roadHalfWidth)
+                            _farSurface.AddFlatQuad(centerX - roadHalfWidth, rz0, centerX + roadHalfWidth, rz1, elevation + RoadY, roadColor);
+                        AddRoadDetails(_farSurface, new Vector3(centerX, elevation, centerZ), x, z, cell);
+                        _farSurface.SetFrame(Vector3.zero, 0);
                         continue;
                     }
 
-                    float tileY = cell.Type == CellType.Empty ? 0.007f : BuildingBase;
+                    float tileY = elevation + (cell.Type == CellType.Empty ? 0.007f : BuildingBase);
                     Color32 tileColor = GetFarTileColor(cell, x, z);
                     uint colorKey = ((uint)tileColor.r << 16) | ((uint)tileColor.g << 8) | tileColor.b;
 
@@ -422,7 +469,7 @@ namespace XCity
             _surface.SetFrame(center, turn);
             if (emitScenery) _props.SetFrame(center, turn);
             float half = _cellSize * 0.5f;
-            float lane = half * 0.67f;
+            float lane = RoadHalfWidth(_city.GetCell(x, z).RoadType);
             float edge = half * 0.94f;
             var concrete = new Color32(147, 153, 150, 255);
             var steel = new Color32(77, 94, 97, 255);
@@ -448,7 +495,7 @@ namespace XCity
                 return;
             if (!full || emitScenery)
             {
-                const float pierBase = BridgeProfile.WaterSurface - 0.30f;
+                float pierBase = WorldTerrain.SurfaceY(x, z) + BridgeProfile.WaterSurface - 0.30f;
                 float bearing = bridge.Middle + RoadY - BridgeProfile.DeckThickness;
                 MeshBuilder support = full ? _props : _surface;
                 support.AddBox(new Vector3(0f, (pierBase + bearing) * 0.5f, 0f),
@@ -488,7 +535,7 @@ namespace XCity
                 _surface.AddQuad(new Vector3(-edge, Grade(from) + bottom, from), new Vector3(-edge, Grade(to) + bottom, to),
                     new Vector3(edge, Grade(to) + bottom, to), new Vector3(edge, Grade(from) + bottom, from),
                     Vector3.down, concrete);
-                if (full)
+                if (full && _city.GetCell(x, z).RoadType == RoadType.Street)
                     Strip(-0.041f, 0.041f, Mathf.Max(from, -0.31f), Mathf.Min(to, 0.31f), PaintY, LanePaint);
             }
 
@@ -505,10 +552,24 @@ namespace XCity
             }
         }
 
-        internal static void ApplyBridgeGrade(CitySimulation city, Vector2Int cell, float cellSize,
+        internal static void ApplyRoadGrade(CitySimulation city, Vector2Int cell, float cellSize,
             ref Vector3 position, ref Vector3 tangent)
         {
-            if (!city.TryGetBridgeProfile(cell.x, cell.y, out BridgeProfile bridge)) return;
+            if (!city.TryGetBridgeProfile(cell.x, cell.y, out BridgeProfile bridge))
+            {
+                RoadGrade grade = city.GetRoadGrade(cell.x, cell.y);
+                float u = position.x / cellSize - cell.x - 0.5f;
+                float v = position.z / cellSize - cell.y - 0.5f;
+                float surface = grade.Sample(u, v);
+                position.y += surface;
+                if (grade.IsRamp)
+                {
+                    const float step = 0.01f;
+                    float ahead = grade.Sample(u + tangent.x * step, v + tangent.z * step);
+                    tangent.y += (ahead - surface) / (cellSize * step);
+                }
+                return;
+            }
             bool xAxis = bridge.Axis == CitySimulation.BridgeAlongX;
             float progress = Mathf.Clamp01(xAxis ? position.x / cellSize - cell.x : position.z / cellSize - cell.y);
             position.y += bridge.HeightAt(progress);
@@ -578,7 +639,6 @@ namespace XCity
                 return;
 
             float edge = _cellSize * 0.5f;
-            const float waterline = -1.14f;
             const float bankTop = 0.009f;
             const float foamY = -1.024f;
             bool lowBeach = landH < 0.14f;
@@ -586,10 +646,10 @@ namespace XCity
             bool seaN = SeaAt(x, z + 1), seaS = SeaAt(x, z - 1);
             Color32 bankColor = lowBeach ? BeachWetSand : BankEarth;
 
-            if (waterE) CoastEdge(edge, -edge, edge, edge, Vector3.right, seaE);
-            if (waterW) CoastEdge(-edge, edge, -edge, -edge, Vector3.left, seaW);
-            if (waterN) CoastEdge(edge, edge, -edge, edge, Vector3.forward, seaN);
-            if (waterS) CoastEdge(-edge, -edge, edge, -edge, Vector3.back, seaS);
+            if (waterE) CoastEdge(edge, -edge, edge, edge, Vector3.right, x + 1, z);
+            if (waterW) CoastEdge(-edge, edge, -edge, -edge, Vector3.left, x - 1, z);
+            if (waterN) CoastEdge(edge, edge, -edge, edge, Vector3.forward, x, z + 1);
+            if (waterS) CoastEdge(-edge, -edge, edge, -edge, Vector3.back, x, z - 1);
 
             if (!_infoView && landH < 0.22f)
             {
@@ -614,8 +674,10 @@ namespace XCity
 
             bool SeaAt(int bx, int bz) => WorldTerrain.WaterKind(bx, bz) == WaterKind.Sea;
 
-            void CoastEdge(float x0, float z0, float x1, float z1, Vector3 normal, bool sea)
+            void CoastEdge(float x0, float z0, float x1, float z1, Vector3 normal, int nx, int nz)
             {
+                bool sea = SeaAt(nx, nz);
+                float waterline = -1.14f + WorldTerrain.SurfaceY(nx, nz) - WorldTerrain.SurfaceY(x, z);
                 if (sea && landH > 0.35f) return;
                 Vector3 bankOut = normal * 0.38f;
                 Vector3 foamInner = normal * 0.16f;
@@ -636,11 +698,213 @@ namespace XCity
             }
         }
 
+        private void AddFreshWater(MeshBuilder mesh, int x, int z, float elevation)
+        {
+            // Tier zero already has the ocean plane. Elevated freshwater shares the ground mesh.
+            if (elevation == 0f || !WorldTerrain.IsFreshWater(x, z)) return;
+            float half = _cellSize * 0.5f;
+            const float water = BridgeProfile.WaterSurface;
+            var tint = new Color32(55, 119, 146, 255);
+            mesh.AddFlatQuad(-half, -half, half, half, water, tint);
+            Drop(x + 1, z, half, -half, half, half, Vector3.right);
+            Drop(x - 1, z, -half, half, -half, -half, Vector3.left);
+            Drop(x, z + 1, half, half, -half, half, Vector3.forward);
+            Drop(x, z - 1, -half, -half, half, -half, Vector3.back);
+
+            void Drop(int nx, int nz, float x0, float z0, float x1, float z1, Vector3 normal)
+            {
+                float lower = water + WorldTerrain.SurfaceY(nx, nz) - elevation;
+                if (!WorldTerrain.IsFreshWater(nx, nz) || lower >= water) return;
+                mesh.AddQuad(new Vector3(x0, lower, z0), new Vector3(x1, lower, z1), new Vector3(x1, water, z1),
+                    new Vector3(x0, water, z0), normal, tint);
+            }
+        }
+
+        private void AddFarWaterBank(MeshBuilder mesh, int x, int z, RoadGrade grade)
+        {
+            if (!WorldTerrain.IsSlope(x, z)) return;
+            Edge(x + 1, z, true, 0.5f, Vector3.right);
+            Edge(x - 1, z, true, -0.5f, Vector3.left);
+            Edge(x, z + 1, false, 0.5f, Vector3.forward);
+            Edge(x, z - 1, false, -0.5f, Vector3.back);
+
+            void Edge(int nx, int nz, bool alongZ, float fixedCoord, Vector3 normal)
+            {
+                bool land = WorldTerrain.IsLand(nx, nz);
+                float lower = WorldTerrain.SurfaceY(nx, nz);
+                if (land || lower >= grade.Base) return;
+                RoadGrade other = land ? _city.GetRoadGrade(nx, nz) : new RoadGrade(lower + BridgeProfile.WaterSurface);
+                float offset = land ? 0.007f : 0f;
+                var stone = new Color32(108, 103, 91, 255);
+                float edge = alongZ ? (fixedCoord < 0 ? grade.West : grade.East) :
+                    (fixedCoord < 0 ? grade.South : grade.North);
+                if (edge == 0f)
+                    Wall(-0.5f, 0.5f);
+                else
+                {
+                    // Leave the connected road lane open; only its tapered shoulders retain rock.
+                    Wall(-0.5f, -RoadGrade.SharedEdge);
+                    Wall(RoadGrade.SharedEdge, 0.5f);
+                }
+
+                void Wall(float from, float to) =>
+                    mesh.AddQuad(Point(from, other, -fixedCoord), Point(to, other, -fixedCoord),
+                        Point(to, grade, fixedCoord), Point(from, grade, fixedCoord), normal, stone);
+
+                Vector3 Point(float at, RoadGrade surface, float sample) => alongZ
+                    ? new Vector3(fixedCoord * _cellSize, surface.Sample(sample, at) - grade.Base + offset, at * _cellSize)
+                    : new Vector3(at * _cellSize, surface.Sample(at, sample) - grade.Base + offset, fixedCoord * _cellSize);
+            }
+        }
+
+        private void AddSoftGround(MeshBuilder mesh, SoftCliff cliff, Color32 grass, int x, int z)
+        {
+            for (int ix = 0; ix < SoftCliff.GroundPatchCount; ix++)
+            for (int iz = 0; iz < SoftCliff.GroundPatchCount; iz++)
+            {
+                float x0 = SoftCliff.GroundBoundary(ix), x1 = SoftCliff.GroundBoundary(ix + 1);
+                float z0 = SoftCliff.GroundBoundary(iz), z1 = SoftCliff.GroundBoundary(iz + 1);
+                AddCliffPatch(mesh, SoftCliff.GroundFlip(ix, iz), Point(x0, z0), Point(x0, z1), Point(x1, z1), Point(x1, z0), grass, x, z);
+            }
+
+            Vector3 Point(float u, float v) => new Vector3(u * _cellSize, cliff.Vertex(u, v) + 0.007f, v * _cellSize);
+        }
+
+        private void AddCliffPatch(MeshBuilder mesh, bool flip, Vector3 a, Vector3 b, Vector3 c, Vector3 d,
+            Color32 grass, int x, int z)
+        {
+            float steepness = 1f - Vector3.Cross(b - a, d - a).normalized.y;
+            float top = Mathf.Max(Mathf.Max(a.y, b.y), Mathf.Max(c.y, d.y));
+            Color32 ca = Shade(a), cb = Shade(b), cc = Shade(c), cd = Shade(d);
+            if (flip)
+                mesh.AddQuadColors(b, c, d, a, cb, cc, cd, ca, Vector3.up);
+            else
+                mesh.AddQuadColors(a, b, c, d, ca, cb, cc, cd, Vector3.up);
+
+            Color32 Shade(Vector3 p)
+            {
+                if (steepness <= 0.02f) return grass;
+                float n = WorldTerrain.Noise(x * 10 + 128 + Mathf.RoundToInt(p.x * 2f),
+                    z * 10 + 128 + Mathf.RoundToInt(p.z * 2f), 14);
+                var soil = Color32.Lerp(new Color32(139, 115, 86, 255), new Color32(114, 111, 101, 255), n);
+                var baseColor = Color32.Lerp(soil, new Color32(75, 68, 57, 255), Mathf.Clamp01((top - p.y) / 2f) * 0.46f);
+                return Color32.Lerp(grass, baseColor, Mathf.Clamp01(steepness * 4f) * (0.32f + 0.68f * Mathf.Clamp01((top - p.y) / 0.40f)));
+            }
+        }
+
+        private void AddRamp(MeshBuilder mesh, RoadGrade grade, SoftCliff cliff, int x, int z)
+        {
+            Color32 paving = _infoView ? GetInfoGroundColor(_city.GetCell(x, z), x, z) : Paving;
+            Color32 road = _infoView ? GetInfoRoadColor(x, z) : Asphalt;
+            RoadConnections links = _city.Roads.GetConnections(x, z);
+            for (int ix = 0; ix < RoadGrade.PatchCount; ix++)
+            for (int iz = 0; iz < RoadGrade.PatchCount; iz++)
+            {
+                bool inX = ix >= 1 && ix < RoadGrade.PatchCount - 1;
+                bool inZ = iz >= 1 && iz < RoadGrade.PatchCount - 1;
+                bool driveable = (inX && inZ) || (inZ && (links & (ix == 0 ? RoadConnections.West : RoadConnections.East)) != 0) ||
+                    (inX && (links & (iz == 0 ? RoadConnections.South : RoadConnections.North)) != 0);
+                float x0 = RoadGrade.Boundary(ix), x1 = RoadGrade.Boundary(ix + 1);
+                float z0 = RoadGrade.Boundary(iz), z1 = RoadGrade.Boundary(iz + 1);
+                Vector3 a = Point(x0, z0), b = Point(x0, z1), c = Point(x1, z1), d = Point(x1, z0);
+                if (cliff.Active && !driveable)
+                    AddCliffPatch(mesh, RoadGrade.FlipDiagonal(ix, iz), a, b, c, d, GetNaturalGroundColor(x, z), x, z);
+                else if (RoadGrade.FlipDiagonal(ix, iz))
+                    mesh.AddQuad(b, c, d, a, Vector3.up, paving);
+                else
+                    mesh.AddQuad(a, b, c, d, Vector3.up, driveable ? road : paving);
+            }
+
+            Vector3 Point(float u, float v) => new Vector3(u * _cellSize,
+                cliff.RoadY(grade, links, u, v) - grade.Base + RoadY, v * _cellSize);
+        }
+
+        private float RoadHalfWidth(RoadType type) => _cellSize * (type == RoadType.Avenue ? 0.455f : 0.335f);
+
+        private void AddRoadDetails(MeshBuilder mesh, Vector3 center, int x, int z, CityCell cell, BridgeProfile? bridge = null)
+        {
+            if (_infoView || (cell.RoadType != RoadType.OneWay && cell.RoadType != RoadType.Avenue)) return;
+            mesh.SetFrame(center, 0);
+            RoadGrade grade = bridge.HasValue ? default : _city.GetRoadGrade(x, z);
+            RoadConnections connections = _city.Roads.GetConnections(x, z);
+            bool straight = connections == (RoadConnections.North | RoadConnections.South) ||
+                connections == (RoadConnections.East | RoadConnections.West);
+            for (int d = 0; d < 4; d++)
+            {
+                RoadConnections direction = (RoadConnections)(1 << d);
+                Vector3 forward = direction switch
+                {
+                    RoadConnections.West => Vector3.left,
+                    RoadConnections.East => Vector3.right,
+                    RoadConnections.South => Vector3.back,
+                    _ => Vector3.forward
+                };
+                Vector3 across = new Vector3(forward.z, 0f, -forward.x);
+
+                if ((connections & direction) != 0)
+                {
+                    float start = straight ? 0f : 0.31f;
+                    if (cell.RoadType == RoadType.Avenue)
+                    {
+                        // Leave the middle of junctions and sharp bends clear for turning traffic.
+                        if (straight) Strip(0f, 0.5f, 0f, 0.025f, Curb);
+                        Strip(start + 0.035f, 0.46f, 0.195f, 0.009f, Paint);
+                        Strip(start + 0.035f, 0.46f, -0.195f, 0.009f, Paint);
+                    }
+                    else
+                    {
+                        Strip(start, 0.5f, 0.26f, 0.009f, Paint);
+                        Strip(start, 0.5f, -0.26f, 0.009f, Paint);
+                    }
+                }
+                if (cell.RoadType == RoadType.OneWay && cell.OneWayExit == direction)
+                {
+                    Strip(-0.16f, 0.06f, 0f, 0.016f, Paint);
+                    mesh.AddTriangle(Point(0.18f, 0f), Point(0.035f, -0.065f), Point(0.035f, 0.065f), Vector3.up, Paint);
+                }
+
+                Vector3 Point(float along, float acrossLane)
+                {
+                    Vector3 local = forward * along + across * acrossLane;
+                    float surface = bridge.HasValue
+                        ? bridge.Value.HeightAt((bridge.Value.Axis == CitySimulation.BridgeAlongX ? local.x : local.z) + 0.5f)
+                        : grade.Sample(local.x, local.z) - grade.Base;
+                    return local * _cellSize + Vector3.up * (surface + PaintY + 0.012f);
+                }
+
+                void Strip(float from, float to, float side, float halfWidth, Color32 color)
+                {
+                    float middle = (from + to) * 0.5f;
+                    Patch(from, middle);
+                    Patch(middle, to);
+                    void Patch(float a, float b) => mesh.AddQuad(Point(a, side - halfWidth), Point(b, side - halfWidth),
+                        Point(b, side + halfWidth), Point(a, side + halfWidth), Vector3.up, color);
+                }
+            }
+        }
+
+        private void AddBoulevardTrees(Vector3 center, RoadGrade grade, int x, int z, BridgeProfile? bridge = null)
+        {
+            RoadConnections links = _city.Roads.GetConnections(x, z);
+            bool alongX = (links & CitySimulation.BridgeAlongX) != 0;
+            bool alongZ = (links & CitySimulation.BridgeAlongZ) != 0;
+            if (alongX == alongZ) return; // Keep corners and junctions clear.
+            _props.SetFrame(center, 0);
+            uint seed = BuildingMeshFactory.Hash(x, z, 419);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float u = alongX ? 0f : side * 0.39f;
+                float v = alongX ? side * 0.39f : 0f;
+                TreeMeshFactory.AddStreetTree(_props, new Vector3(u * _cellSize,
+                    (bridge?.Middle ?? (grade.Sample(u, v) - grade.Base)) + CurbY, v * _cellSize), 0.48f, seed + (uint)(side + 1));
+            }
+        }
+
         private void AddOverviewStreet(Vector3 center, int x, int z)
         {
             RoadConnections links = _city.Roads.GetConnections(x, z);
             float half = _cellSize * 0.5f;
-            float lane = half * 0.67f;
+            float lane = RoadHalfWidth(_city.GetCell(x, z).RoadType);
             Color32 sidewalk = _infoView ? GetInfoGroundColor(_city.GetCell(x, z), x, z) : Paving;
             Color32 roadColor = _infoView ? GetInfoRoadColor(x, z) : Asphalt;
             Rect(_surface, -half, -half, half, half, RoadY - 0.012f, sidewalk);
@@ -657,7 +921,7 @@ namespace XCity
         {
             RoadConnections links = _city.Roads.GetConnections(x, z);
             float half = _cellSize * 0.5f;
-            float lane = half * 0.67f;
+            float lane = RoadHalfWidth(_city.GetCell(x, z).RoadType);
             float shoulder = (half + lane) * 0.5f;
             int degree = 0;
             foreach (RoadConnections direction in Directions)
@@ -682,7 +946,7 @@ namespace XCity
 
                     if (degree >= 3)
                         AddCrosswalk(lane, half);
-                    else
+                    else if (_city.GetCell(x, z).RoadType is RoadType.Street or RoadType.Boulevard)
                         Rect(_surface, -0.044f, shoulder - 0.17f, 0.044f, shoulder + 0.17f, PaintY, LanePaint);
                 }
                 else
@@ -697,8 +961,15 @@ namespace XCity
                         CurbY + 0.003f, Curb);
             }
 
-            if (!emitScenery) return;
+            if (emitScenery) AddStreetScenery(center, x, z, shoulder);
+        }
 
+        private void AddStreetScenery(Vector3 center, int x, int z, float shoulder)
+        {
+            RoadConnections links = _city.Roads.GetConnections(x, z);
+            int degree = 0;
+            foreach (RoadConnections direction in Directions)
+                if ((links & direction) != 0) degree++;
             uint seed = BuildingMeshFactory.Hash(x, z, 412);
             if (degree > 1 && seed % 5u == 0)
             {
@@ -741,14 +1012,15 @@ namespace XCity
             _props.AddBox(new Vector3(offset - 0.39f, 2.02f, offset), new Vector3(0.24f, 0.10f, 0.16f), lampWarm, metal);
         }
 
-        private void AddLot(CityCell cell, int x, int z, bool full, bool emitScenery)
+        private void AddLot(CityCell cell, int x, int z, bool full, bool emitScenery, SoftCliff cliff)
         {
             CellType type = cell.Type;
             float half = _cellSize * 0.5f;
             Color32 ground = _infoView
                 ? GetInfoGroundColor(cell, x, z)
                 : GetNaturalGroundColor(x, z);
-            Rect(_surface, -half, -half, half, half, 0.007f, ground);
+            if (cliff.Active) AddSoftGround(_surface, cliff, ground, x, z);
+            else Rect(_surface, -half, -half, half, half, 0.007f, ground);
 
             if (type != CellType.Empty)
             {
@@ -761,7 +1033,7 @@ namespace XCity
 
             if (!full) return;
             uint seed = BuildingMeshFactory.Hash(x, z, 921);
-            if (_city.Roads.HasRoadAccess(x, z) && CountAdjacentBuildings(x, z) >= 2)
+            if (!cliff.Active && _city.Roads.HasRoadAccess(x, z) && CountAdjacentBuildings(x, z) >= 2)
             {
                 AddPocketPark(half, seed, emitScenery);
                 return;
@@ -775,18 +1047,18 @@ namespace XCity
                 float dx = ((seed >> 8 & 255u) / 255f - 0.5f) * half * 0.85f;
                 float dz = ((seed >> 16 & 255u) / 255f - 0.5f) * half * 0.85f;
                 float size = 0.78f + (seed >> 24 & 255u) / 255f * 0.44f;
-                TreeMeshFactory.AddWildTree(_props, new Vector3(dx, 0.008f, dz), size, seed, grove);
+                TreeMeshFactory.AddWildTree(_props, new Vector3(dx, cliff.Sample(dx / _cellSize, dz / _cellSize) + 0.008f, dz), size, seed, grove);
                 if (grove > 0.62f && seed % 3u == 0)
                 {
                     float sdx = dx * -0.55f;
                     float sdz = dz * -0.55f + (dz > 0 ? -0.67f : 0.67f);
-                    TreeMeshFactory.AddWildTree(_props, new Vector3(sdx, 0.008f, sdz), size * 0.64f, seed ^ 0x9E3779B9u, grove + 0.12f);
+                    TreeMeshFactory.AddWildTree(_props, new Vector3(sdx, cliff.Sample(sdx / _cellSize, sdz / _cellSize) + 0.008f, sdz), size * 0.64f, seed ^ 0x9E3779B9u, grove + 0.12f);
                 }
             }
             else if (seed % 19u == 0)
             {
                 var rock = new Color32(138, 149, 132, 255);
-                _props.AddCylinder(new Vector3(0.37f, 0.01f, -0.44f), 0.34f, 0.22f, 0.22f, 5, rock, true, Paving);
+                _props.AddCylinder(new Vector3(0.37f, cliff.Sample(0.37f / _cellSize, -0.44f / _cellSize) + 0.01f, -0.44f), 0.34f, 0.22f, 0.22f, 5, rock, true, Paving);
             }
         }
 
