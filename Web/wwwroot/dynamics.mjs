@@ -19,9 +19,19 @@ export function mergeDynamic(pending,groups){
  }
  return pending;
 }
+// At most one dynamic simulation/mesh production per presented render opportunity.
+// Keep the existing 100ms safety clamp, rather than running a catch-up storm.
+export function createFrameGate(){
+ let frame=0,claimed=-1,last=null,skipped=0,steps=0,simSeconds=0;
+ return {rendered(){frame++},claim(now,playing,speed){
+  if(claimed===frame){skipped++;return null}
+  claimed=frame;const elapsed=last===null?.05:Math.min(.1,Math.max(0,(now-last)/1000));last=now;
+  const dt=playing?Math.min(.1,elapsed*speed):0;steps++;simSeconds+=dt;return dt;
+ },reset(){frame=0;claimed=-1;last=null;skipped=steps=simSeconds=0},diagnostics(){return {frame,skipped,steps,simSeconds}}};
+}
 export function createDynamics(scene,mat,makeMesh,call){
- const live=new Map(),colorBuffers=new Map(),pending=new Map();
- let last=0,busy=false,preview=false,count=0,bytesLast=0,uploadMs=0,bridgeMs=0,packets=0,flushes=0,coalesced=0,pendingPackets=0,uploadedBytes=0,lastUploadedBytes=0;
+ const live=new Map(),colorBuffers=new Map(),pending=new Map(),gate=createFrameGate();
+ let busy=false,preview=false,count=0,bytesLast=0,uploadMs=0,bridgeMs=0,packets=0,flushes=0,coalesced=0,pendingPackets=0,uploadedBytes=0,lastUploadedBytes=0;
  function consume(groups){
   for(const g of groups){
    let m=live.get(g.id);
@@ -56,21 +66,22 @@ export function createDynamics(scene,mat,makeMesh,call){
  return {
   setPreview(v){preview=v},
   async refresh(camera,quality,playing,speed){
-   if(busy)return;let now=performance.now(),delta=last?Math.min(.1,(now-last)/1000):.05;last=now;busy=true;
+   if(busy)return;const dt=gate.claim(performance.now(),playing,speed);if(dt===null)return;busy=true;
    try{
     const draw=camera.position.y<64,a=performance.now();
-    const bytes=await call('DynamicFrame',Math.floor(camera.target.x/4),Math.floor(camera.target.z/4),playing?delta*speed:0,draw,preview);
+    const bytes=await call('DynamicFrame',Math.floor(camera.target.x/4),Math.floor(camera.target.z/4),dt,draw,preview);
     bridgeMs=performance.now()-a;bytesLast=bytes.length;
     if(bytes.length){mergeDynamic(pending,decodeDynamic(bytes));packets++;pendingPackets++}
    }finally{busy=false}
   },
+  rendered(){gate.rendered()},
   flush(){
    if(!pending.size)return;
    const start=performance.now();lastUploadedBytes=0;consume(pending.values());pending.clear();uploadMs=performance.now()-start;
    flushes++;coalesced+=Math.max(0,pendingPackets-1);pendingPackets=0;uploadedBytes+=lastUploadedBytes;
   },
-  reset(){for(const m of live.values())m.dispose();live.clear();colorBuffers.clear();pending.clear();count=0;last=0;packets=flushes=coalesced=pendingPackets=uploadedBytes=lastUploadedBytes=bytesLast=0;uploadMs=bridgeMs=0},
+  reset(){for(const m of live.values())m.dispose();live.clear();colorBuffers.clear();pending.clear();count=0;gate.reset();packets=flushes=coalesced=pendingPackets=uploadedBytes=lastUploadedBytes=bytesLast=0;uploadMs=bridgeMs=0},
   count(){return count},
-  diagnostics(){return {groups:count,bytesLast,bridgeMs,uploadMs,packets,flushes,coalesced,pendingPackets,uploadedBytes,lastUploadedBytes,vertices:[...live.values()].filter(m=>m.isEnabled()).reduce((s,m)=>s+m.getTotalVertices(),0)}}
+  diagnostics(){return {groups:count,bytesLast,bridgeMs,uploadMs,gate:gate.diagnostics(),packets,flushes,coalesced,pendingPackets,uploadedBytes,lastUploadedBytes,vertices:[...live.values()].filter(m=>m.isEnabled()).reduce((s,m)=>s+m.getTotalVertices(),0)}}
  };
 }
