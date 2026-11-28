@@ -2,7 +2,7 @@ name: Citizen GPU instancing experiment
 on:
   push:
     branches: ['experiment/gpu-instancing']
-  workflow_dispatch
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:

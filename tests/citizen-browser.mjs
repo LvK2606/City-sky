@@ -1,6 +1,6 @@
 import {chromium} from 'playwright';import {createServer} from 'node:http';import {readFile,mkdir,writeFile} from 'node:fs/promises';import path from 'node:path';import assert from 'node:assert/strict';
 const root=path.resolve('publish/wwwroot'),types={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.wasm':'application/wasm','.json':'application/json','.css':'text/css'};
-const server=createServer(async(req,res)=>{try{let p=path.resolve(root,'.'+new URL(req.url,'http://localhost').pathname);if(!p.startsWith(root+path.sep)&&p!==root)throw Error();if(p===root)p=path.join(root,'index.html');res.writeHead(200,{'content-type':types[path.extname(p)]||'application/octet-stream'});res.end(await readFile(p))}catch{res.end()}});
+const server=createServer(async(req,res)=>{try{let p=path.resolve(root,'.'+new URL(req.url,'http://localhost').pathname);if(!p.startsWith(root+path.sep)&&p!==root)throw Error();if(p===root)p=path.join(root,'index.html');const data=await readFile(p);res.writeHead(200,{'content-type':types[path.extname(p)]||'application/octet-stream'});res.end(data)}catch{res.writeHead(404);res.end()}});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));await mkdir('instance-evidence',{recursive:true});
 const report={status:'FAIL',environment:'Chromium SwiftShader, fixed 30 steps of 0.1s, CPU and GPU path same seed/camera; not hardware FPS',cases:[]};let browser;
 try{
