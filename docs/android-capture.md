@@ -1,0 +1,7 @@
+# Android physical-device capture
+Use Android Platform Tools (ADB), USB debugging on an authorized real Android device, and the exact original APK. Do not install/rebuild Unity. Open identical scene and graphics settings, warm up >=60 s, then use the capture tool for APK and Chrome separately:
+```
+python scripts/android_capture.py --serial DEVICE --package com.nikstudiovn.xcity --seconds 600 --quality 2 --scenario waterfront-preview --out qa/native-q2
+python scripts/android_capture.py --serial DEVICE --package com.android.chrome --seconds 600 --quality 2 --scenario waterfront-preview --out qa/web-q2
+```
+Repeat at all quality levels and 3600 s for stability. The tool collects layer names, raw SurfaceFlinger histogram, display size, screenshots, thermal and memory dumps, foreground state and evidence hashes. Do not use a histogram as raw frame-time sequence. For the strict comparator, acquire present-to-present raw intervals on both sides using Android Performance Analyzer or Perfetto with verified game surface attribution. Some devices/surfaces may not expose required data; fail closed rather than substitute rAF or system refresh rate. Verify foreground, resolution, camera, initial save, quality and temperature match manually. Screenshot start/end do not establish 60 min zero crashes; retain crash/foreground monitoring evidence separately. Official Android frame timing reference: https://developer.android.com/games/optimize/framerate ; Perfetto: https://perfetto.dev/docs/data-sources/frametimeline .

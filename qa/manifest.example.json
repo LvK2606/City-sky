@@ -6,8 +6,18 @@
   "stabilityMinutes": 0,
   "crashes": null,
   "featureParityVerified": false,
-  "featureEvidence": "",
+  "featureEvidence": {
+    "path": "",
+    "sha256": ""
+  },
   "simulationTraceVerified": false,
-  "simulationTraceEvidence": "",
-  "webSourceCommit": "6ea0cca735e7285b25cd1285d2bbeaf5b9fe1ce1"
+  "simulationTraceEvidence": {
+    "path": "",
+    "sha256": ""
+  },
+  "webSourceCommit": "6ea0cca735e7285b25cd1285d2bbeaf5b9fe1ce1",
+  "stabilityEvidence": {
+    "path": "",
+    "sha256": ""
+  }
 }
