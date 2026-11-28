@@ -12,7 +12,7 @@ try{
    await page.goto('http://127.0.0.1:'+server.address().port+'/?qa=1&manualDynamics'+mode.query);
    await page.waitForFunction(()=>window.citySkyDiagnostics?.().ready||window.citySkyBootError,{},{timeout:120000});
    assert.equal(await page.evaluate(()=>window.citySkyBootError??null),null);
-   const start=Date.now();r.snapshot=await page.evaluate(()=>window.citySkyQA.stepDynamics(30,.1));r.elapsedMs=Date.now()-start;
+   const scene=await page.evaluate(()=>window.citySkyQA.loadFixedScene());assert.ok(scene.chunks>=4,'Missing scene geometry');r.chunks=scene.chunks;await page.evaluate(()=>window.citySkyQA.setDay(0,12.5));const start=Date.now();r.snapshot=await page.evaluate(()=>window.citySkyQA.stepDynamics(30,.1));r.elapsedMs=Date.now()-start;
    const citizen=r.snapshot.groups.groups.find(g=>g.name==='Citizens');assert.ok(citizen,'citizen source missing');
    if(mode.name==='cpu'){assert.ok(citizen.vertices>0);r.vertices=citizen.vertices;r.triangles=citizen.triangles}
    else{
@@ -25,7 +25,7 @@ try{
    }
    const vehicle=r.snapshot.groups.groups.find(g=>g.name==='Vehicles');assert.ok(vehicle);if(mode.name==='cpu'){r.vehicleVertices=vehicle.vertices;r.vehicleTriangles=vehicle.triangles;assert.ok(vehicle.vertices>0)}else{const source=r.snapshot.vehicleSource,render=r.snapshot.renderer.vehicleInstances;assert.ok(source.agents>0&&render.instances>0&&render.vertices===source.sourceVertices);r.vehicleVertices=source.sourceVertices;r.vehicleTriangles=source.sourceTriangles;if(mode.name==='verify'){assert.ok(source.checkedVertices>0&&source.maxPositionError<=.001&&source.maxNormalError<=.0001&&source.colorMismatch===0,JSON.stringify(source))}if(mode.name==='gpu')assert.equal(vehicle.vertices,0);await page.waitForFunction(()=>window.citySkyDiagnostics().dynamics.vehicleInstances.ready,{},{timeout:90000})}
    const reference=report.cases[0];assert.equal(r.vehicleVertices,reference.vehicleVertices);assert.equal(r.vehicleTriangles,reference.vehicleTriangles);assert.equal(r.vertices,reference.vertices);assert.equal(r.triangles,reference.triangles);
-   await page.screenshot({path:'instance-evidence/'+mode.name+'.png',timeout:90000});assert.equal(errors.length,0,errors.join('\n'));r.status='PASS';
+   await page.waitForFunction(()=>window.citySkyDiagnostics().shaderReady&&window.citySkyDiagnostics().waterReady,{},{timeout:90000});await page.screenshot({path:'instance-evidence/'+mode.name+'.png',timeout:90000});assert.equal(errors.length,0,errors.join('\n'));r.status='PASS';
   }catch(e){r.failure=e.message;throw e}finally{await page.close();await writeFile('instance-evidence/report.json',JSON.stringify(report,null,2))}
  }
  report.status='PASS';

@@ -1,3 +1,4 @@
+import {createFixedClock} from './fixed-clock.mjs';
 import {createCitizenRenderer,decodeCombined} from './citizen-instances.mjs';
 // Versioned binary geometry: position/normal, color and index updates are independent.
 const B=globalThis.BABYLON;
@@ -30,9 +31,9 @@ export function createFrameGate(){
   const dt=playing?Math.min(.1,elapsed*speed):0;steps++;simSeconds+=dt;return dt;
  },reset(){frame=0;claimed=-1;last=null;skipped=steps=simSeconds=0},diagnostics(){return {frame,skipped,steps,simSeconds}}};
 }
-export function createDynamics(scene,mat,makeMesh,call,instances=false,vehicleInstances=false){
+export function createDynamics(scene,mat,makeMesh,call,instances=false,vehicleInstances=false,scheduled=false){
  const citizens=instances?createCitizenRenderer(B,scene,mat):null,vehicles=vehicleInstances?createCitizenRenderer(B,scene,mat,-1,'vehicle'):null;
- const live=new Map(),colorBuffers=new Map(),pending=new Map(),gate=createFrameGate();
+ const live=new Map(),colorBuffers=new Map(),pending=new Map(),gate=createFrameGate(),fixedClock=createFixedClock();
  let busy=false,preview=false,count=0,bytesLast=0,uploadMs=0,bridgeMs=0,packets=0,flushes=0,coalesced=0,pendingPackets=0,uploadedBytes=0,lastUploadedBytes=0;
  function consume(groups){
   for(const g of groups){
@@ -68,10 +69,12 @@ export function createDynamics(scene,mat,makeMesh,call,instances=false,vehicleIn
  return {
   setPreview(v){preview=v},
   async refresh(camera,quality,playing,speed,fixedDt=null){
-   if(busy)return;const dt=fixedDt??gate.claim(performance.now(),playing,speed);if(dt===null)return;busy=true;
+   if(busy)return;const now=performance.now(),useSchedule=scheduled&&fixedDt===null;const dt=fixedDt??gate.claim(now,playing,speed);if(!useSchedule&&dt===null)return;busy=true;
    try{
     const draw=camera.position.y<64,a=performance.now();
-    const raw=await call(citizens||vehicles?'DynamicFrameCombined':'DynamicFrame',Math.floor(camera.target.x/4),Math.floor(camera.target.z/4),dt,draw,preview);
+    const x=Math.floor(camera.target.x/4),z=Math.floor(camera.target.z/4);const steps=useSchedule?fixedClock.advance(now,playing,speed,!document.hidden):0;
+    const raw=useSchedule?await call('DynamicFrameScheduled',x,z,1/30,steps,draw,preview,dt!==null):await call(citizens||vehicles?'DynamicFrameCombined':'DynamicFrame',x,z,dt,draw,preview);
+    if(!raw.length){bridgeMs=performance.now()-a;return}
     const [bytes,c,v]=citizens||vehicles?decodeCombined(raw):[raw];bridgeMs=performance.now()-a;bytesLast=raw.length;
     if(bytes.length){mergeDynamic(pending,decodeDynamic(bytes));packets++;pendingPackets++}
     if(citizens)citizens.stage(c);if(vehicles)vehicles.stage(v);
@@ -84,8 +87,8 @@ export function createDynamics(scene,mat,makeMesh,call,instances=false,vehicleIn
    const start=performance.now();lastUploadedBytes=0;consume(pending.values());pending.clear();uploadMs=performance.now()-start;
    flushes++;coalesced+=Math.max(0,pendingPackets-1);pendingPackets=0;uploadedBytes+=lastUploadedBytes;
   },
-  reset(){citizens?.reset();vehicles?.reset();for(const m of live.values())m.dispose();live.clear();colorBuffers.clear();pending.clear();count=0;gate.reset();packets=flushes=coalesced=pendingPackets=uploadedBytes=lastUploadedBytes=bytesLast=0;uploadMs=bridgeMs=0},
+  reset(){citizens?.reset();vehicles?.reset();for(const m of live.values())m.dispose();live.clear();colorBuffers.clear();pending.clear();count=0;gate.reset();fixedClock.reset();packets=flushes=coalesced=pendingPackets=uploadedBytes=lastUploadedBytes=bytesLast=0;uploadMs=bridgeMs=0},
   count(){return count},
-  diagnostics(){return {citizenInstances:citizens?.diagnostics()??null,vehicleInstances:vehicles?.diagnostics()??null,groups:count,bytesLast,bridgeMs,uploadMs,gate:gate.diagnostics(),packets,flushes,coalesced,pendingPackets,uploadedBytes,lastUploadedBytes,vertices:[...live.values()].filter(m=>m.isEnabled()).reduce((s,m)=>s+m.getTotalVertices(),0)}}
+  diagnostics(){return {citizenInstances:citizens?.diagnostics()??null,vehicleInstances:vehicles?.diagnostics()??null,groups:count,bytesLast,bridgeMs,uploadMs,gate:gate.diagnostics(),fixedClock:scheduled?fixedClock.diagnostics():null,packets,flushes,coalesced,pendingPackets,uploadedBytes,lastUploadedBytes,vertices:[...live.values()].filter(m=>m.isEnabled()).reduce((s,m)=>s+m.getTotalVertices(),0)}}
  };
 }

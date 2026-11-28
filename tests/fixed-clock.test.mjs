@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {createFixedClock} from '../Web/wwwroot/fixed-clock.mjs';
+test('simulation can advance without render and accounts exact fixed steps',()=>{const c=createFixedClock();assert.equal(c.advance(0,true,1),0);assert.equal(c.advance(100,true,1),3);assert.equal(c.advance(200,true,1),3);assert.ok(Math.abs(c.diagnostics().simSeconds-.2)<1e-8)});
+test('overload is bounded and dropped time is observable',()=>{const c=createFixedClock();c.advance(0,true,1);assert.equal(c.advance(1000,true,1),4);const d=c.diagnostics();assert.ok(Math.abs(d.droppedSeconds-.5)<1e-8);assert.ok(Math.abs(d.simSeconds+d.debt+d.droppedSeconds-1)<1e-8)});
+test('paused or hidden tabs do not accumulate catch-up debt',()=>{const c=createFixedClock();c.advance(0,true,1);c.advance(1000,false,1);c.advance(2000,true,1,false);assert.equal(c.advance(2034,true,1),1);assert.equal(c.diagnostics().droppedSeconds,0)});
