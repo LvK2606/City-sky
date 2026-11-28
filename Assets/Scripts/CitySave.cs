@@ -127,6 +127,19 @@ namespace XCity
             if (File.Exists(source) && !File.Exists(destination)) File.Move(source, destination);
         }
 
+        // The browser's Emscripten filesystem does not guarantee File.Replace support.
+        // Preserve a valid backup before replacing the primary; flush only after completion.
+        private static void ReplaceFile(string source, string destination, string backup)
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            if (backup != null) File.Copy(destination, backup, true);
+            File.Copy(source, destination, true);
+            File.Delete(source);
+#else
+            File.Replace(source, destination, backup);
+#endif
+        }
+
         private void AddLegacyHeader(string path, string defaultName)
         {
             if (!File.Exists(path)) return;
@@ -139,7 +152,7 @@ namespace XCity
             var summary = Summarize(city, defaultName, File.GetLastWriteTimeUtc(path));
             string temporary = path + ".migration.tmp";
             WriteDocument(temporary, summary, json);
-            File.Replace(temporary, path, null);
+            ReplaceFile(temporary, path, null);
         }
 
         public CitySaveSummary ReadSummary(int number)
@@ -288,7 +301,7 @@ namespace XCity
                 Directory.CreateDirectory(_directory);
                 WriteDocument(slot.Temporary, summary, _encode(snapshot));
                 if (File.Exists(slot.Path))
-                    File.Replace(slot.Temporary, slot.Path, slot.PrimaryValid ? slot.Backup : null);
+                    ReplaceFile(slot.Temporary, slot.Path, slot.PrimaryValid ? slot.Backup : null);
                 else
                     File.Move(slot.Temporary, slot.Path);
                 slot.PrimaryValid = true;

@@ -10,7 +10,7 @@ const fs = require('node:fs');
   page.on('requestfailed', r => errors.push(r.url()+': '+r.failure()?.errorText));
   try {
     await page.goto('http://127.0.0.1:8765/', { waitUntil: 'domcontentloaded', timeout: 60000 });
-    await page.waitForFunction(() => window.xcityReady || window.xcityError, { timeout: 240000 });
+    await page.waitForFunction(() => window.xcityReady || window.xcityError, null, { timeout: 240000 });
     const state = await page.evaluate(() => ({ready: window.xcityReady === true, error: window.xcityError || null, width: document.querySelector('canvas').width, height: document.querySelector('canvas').height}));
     await page.waitForTimeout(8000);
     await page.screenshot({path:'webgl-evidence/desktop.png'});

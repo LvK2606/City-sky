@@ -56,7 +56,13 @@ namespace XCity
             _bloom.enabled.value = level >= 2;
             _vignette.enabled.value = level >= 2;
             _ambientOcclusion.enabled.value = level >= 3;
+#if UNITY_WEBGL && !UNITY_EDITOR
+            // The scalable implementation needs a render context for its support check;
+            // PostProcessLayer performs that check during rendering. Do not pass null.
+            bool useOcclusion = level >= 3;
+#else
             bool useOcclusion = _ambientOcclusion.enabled.value && _ambientOcclusion.IsEnabledAndSupported(null);
+#endif
             _cam.allowHDR = true;
             // Keep 4x MSAA at High. Built-in MSVO consumes single-sample depth at Ultra.
             _cam.allowMSAA = _originalMsaa && !useOcclusion;
