@@ -14,3 +14,7 @@ Build từ nhánh dùng phiên bản trong Unity và mã commit ngắn, ví dụ
 ## WebGL (City-sky)
 
 Build and verification: [GitHub Actions](https://github.com/LvK2606/City-sky/actions/workflows/build-webgl.yml). See [WebGL port notes](docs/webgl-port.md) for setup, limitations and acceptance gates. Upstream: [XCity](https://github.com/nikvn2105/XCity).
+
+## Native Web (no Unity license)
+
+Active web build: [XCity Native Web](WebNative/README.md). [CI](https://github.com/LvK2606/City-sky/actions/workflows/build-native-web.yml). Legacy Unity WebGL is manual-only. Native web is an initial port, not an APK-equivalent release.

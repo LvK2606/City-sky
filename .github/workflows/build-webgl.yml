@@ -1,14 +1,5 @@
 name: Build and verify XCity WebGL
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'Assets/**'
-      - 'Packages/**'
-      - 'ProjectSettings/**'
-      - 'Tests/**'
-      - '.github/workflows/build-webgl.yml'
-      - '.github/scripts/webgl-smoke.cjs'
   workflow_dispatch:
 permissions:
   contents: read

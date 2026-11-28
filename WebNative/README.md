@@ -1,0 +1,8 @@
+# XCity Native Web — foundation, not feature-complete
+No Unity activation or editor is required. The Blazor .NET WASM app links the original C# simulation, procedural map and four geometry sources directly rather than translating them. Babylon.js renders their vertex buffers. The original project remains in Assets and can still be built independently with Unity.
+
+Build: Node 22 and .NET 8 SDK; in WebNative run npm install && npm run build, then dotnet publish -c Release -o publish-web (or from repo root use workflow commands). Serve published wwwroot over HTTP. GitHub Pages must be configured to use GitHub Actions; alternatively host the artifact as static files.
+
+Implemented as initial port: original rules, building catalogue, map seed, local chunk geometry, original building and tree factories, basic road and zone rendering, mouse camera, three IndexedDB saves, undo, loan, residential tax and HUD. Browser smoke checks initial geometry, road cost, snapshot and save reload. Not yet replicated: original road/coast mesh, water shader, atmospheric sky, surface material shader, full-world LOD, animated traffic/citizens, all original menus, overlays, bridge grading, audio, construction animation, mobile quality or APK screenshot equivalence. Do not claim complete parity. Remaining renderers must be ported and validated against original geometry and matched APK scenes.
+
+Original project: https://github.com/nikvn2105/XCity (read-only reference). Distribution remains subject to upstream permission and asset licenses.

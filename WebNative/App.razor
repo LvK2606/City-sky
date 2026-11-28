@@ -1,0 +1,14 @@
+@using Microsoft.JSInterop
+@inject IJSRuntime JS
+@implements IDisposable
+<div id="status">Đang khởi động mô phỏng C#…</div>
+@code {
+    private DotNetObjectReference<CityBridge> reference;
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        reference = DotNetObjectReference.Create(new CityBridge());
+        await JS.InvokeVoidAsync("xcityBoot", reference);
+    }
+    public void Dispose() => reference?.Dispose();
+}
