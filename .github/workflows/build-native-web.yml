@@ -46,6 +46,7 @@ jobs:
           npx playwright install --with-deps chromium
           python3 -m http.server 8765 --directory ../native-publish/wwwroot > ../native-server.log 2>&1 &
           node smoke.cjs
+          node mobile-smoke.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
