@@ -27,6 +27,14 @@ public sealed class CityBridge {
         }
         return Convert.ToBase64String(rgba);
     }
+    [JSInvokable] public string ShoreAtlas(){
+        const float diag=1.4142135f,max=11f;var d=new float[Size*Size];var rgba=new byte[d.Length*4];
+        for(int z=0;z<Size;z++)for(int x=0;x<Size;x++)d[z*Size+x]=WorldTerrain.IsLand(x,z)?0:max+1;
+        for(int z=0;z<Size;z++)for(int x=0;x<Size;x++){int i=z*Size+x;if(d[i]==0)continue;float v=d[i];if(x>0)v=Math.Min(v,d[i-1]+1);if(z>0){int p=i-Size;v=Math.Min(v,d[p]+1);if(x>0)v=Math.Min(v,d[p-1]+diag);if(x<Size-1)v=Math.Min(v,d[p+1]+diag);}d[i]=v;}
+        for(int z=Size-1;z>=0;z--)for(int x=Size-1;x>=0;x--){int i=z*Size+x;if(d[i]==0)continue;float v=d[i];if(x<Size-1)v=Math.Min(v,d[i+1]+1);if(z<Size-1){int p=i+Size;v=Math.Min(v,d[p]+1);if(x<Size-1)v=Math.Min(v,d[p+1]+diag);if(x>0)v=Math.Min(v,d[p-1]+diag);}d[i]=v;}
+        for(int z=0;z<Size;z++)for(int x=0;x<Size;x++){int i=z*Size+x;byte v=WorldTerrain.IsFreshWater(x,z)?(byte)0:(byte)MathF.Round(Math.Clamp(1-d[i]/max,0,1)*255);rgba[4*i]=rgba[4*i+1]=rgba[4*i+2]=v;rgba[4*i+3]=255;}
+        return Convert.ToBase64String(rgba);
+    }
     public sealed record Stats(int Money,int Population,long Tick,int Income,int Residential,int Commercial,int Industrial,int Happiness,int Jobs);
     public sealed record CatalogItem(int Type,int Model,string Name,int Cost,int Unlock);
     public sealed record MeshData(float[] Positions,float[] Normals,float[] Colors,float[] Surface,int[] Indices);
