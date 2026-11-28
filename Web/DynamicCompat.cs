@@ -29,8 +29,8 @@ namespace UnityEngine {
 }
 namespace XCity {
  internal sealed class BuildingChunkRenderer {
-  private readonly Action<int,int> refresh;public BuildingChunkRenderer(Action<int,int> r){refresh=r;}public void SetConstructionFilter(Func<int,int,bool> f){}public void RefreshCell(int x,int z)=>refresh(x,z);
-  internal static int PickQuarterTurns(CitySimulation city,int x,int z){if(city.GetCell(x,z).Model==BuildingModel.Harbor&&CitySimulation.TryHarborFacing(x,z,out int t,out _,out _))return t;int[] dx={0,1,0,-1},dz={1,0,-1,0};for(int i=0;i<4;i++){int a=x+dx[i],b=z+dz[i];if(a>=0&&a<512&&b>=0&&b<512&&city.GetCell(a,b).Type==CellType.Road)return i;}return (int)(BuildingMeshFactory.Hash(x,z,99)&3u);}
+  private static readonly int[] dx={0,1,0,-1},dz={1,0,-1,0};private readonly Action<int,int> refresh;public BuildingChunkRenderer(Action<int,int> r){refresh=r;}public void SetConstructionFilter(Func<int,int,bool> f){}public void RefreshCell(int x,int z)=>refresh(x,z);
+  internal static int PickQuarterTurns(CitySimulation city,int x,int z){if(city.GetCell(x,z).Model==BuildingModel.Harbor&&CitySimulation.TryHarborFacing(x,z,out int t,out _,out _))return t;for(int i=0;i<4;i++){int a=x+dx[i],b=z+dz[i];if(a>=0&&a<512&&b>=0&&b<512&&city.GetCell(a,b).Type==CellType.Road)return i;}return (int)(BuildingMeshFactory.Hash(x,z,99)&3u);}
  }
  internal static partial class CityChunkRenderer {
  internal static void ApplyRoadGrade(CitySimulation city,UnityEngine.Vector2Int cell,float cellSize,ref UnityEngine.Vector3 position,ref UnityEngine.Vector3 tangent){

@@ -22,3 +22,11 @@ export function planChunks(eye,target,quality,previous,planes=[]){
  return out.sort((a,b)=>a.d-b.d);
 }
 export function unityCamera(yaw,pitch){return {alpha:(-90-yaw)*Math.PI/180,beta:(90-pitch)*Math.PI/180}}
+
+// Preserve original vertex attributes while avoiding per-element callbacks and multiple scans.
+export function splitMeshAttributes(source,surfaces,n){
+ if(source.length!==n*4||(surfaces?.length&&surfaces.length!==n*2))throw Error('Mesh attribute count mismatch');
+ const colors=new Float32Array(source),alpha=new Float32Array(n),surface=new Float32Array(n);
+ for(let i=0;i<n;i++){const j=i*4;alpha[i]=colors[j+3];colors[j+3]=1;if(surfaces?.length)surface[i]=surfaces[i*2];}
+ return {colors,alpha,surface};
+}

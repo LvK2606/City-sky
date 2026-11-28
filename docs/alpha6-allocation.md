@@ -1,0 +1,2 @@
+# Alpha 6 allocation follow-up
+Baseline CI 46131223524 reported dynamic work 114.69 ms and chunks 42.99 ms mean on software WebGL. Two-frame FPS sample is not representative. This patch removes repeated per-vertex callbacks, redundant sqrt, per-orientation array allocations, and per-frame history shifts. Budget controls update after load without replacing focused sliders. Existing benchmark and shader fixes are preserved. No claim of measured speedup until comparable evidence exists; physical-device and APK source-version parity remain blocked.
