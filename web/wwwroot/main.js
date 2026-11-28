@@ -36,7 +36,7 @@ const overlays = {
   land: 'Giá đất', traffic: 'Giao thông', happiness: 'Hài lòng', services: 'Dịch vụ công',
 };
 const guideSteps = [
-  ['Đặt con đường đầu tiên', 'Chọn hai ô liền kề hoặc kéo qua bản đồ để tạo đường.', (cell) => cell.type === 1],
+  ['Đặt con đường đầu tiên', 'Chọn hai đầu đường hoặc kéo qua bản đồ để vẽ đường.', (cell) => cell.type === 1],
   ['Cấp điện cho khu phố', 'Chọn Hạ tầng và đặt một nhà máy điện cạnh đường.', (cell) => cell.type === 5],
   ['Mở khu dân cư', 'Quy hoạch khu dân cư dọc đường để người dân có thể chuyển đến.', (cell) => cell.type === 2],
   ['Tạo việc làm', 'Quy hoạch khu thương mại hoặc công nghiệp có kết nối đường.', (cell) => cell.type === 3 || cell.type === 4],
@@ -494,9 +494,15 @@ function budgetMenu() {
   const budget = read('Budget');
   const taxes = ['Dân cư', 'Thương mại', 'Công nghiệp'];
   const services = ['Giáo dục', 'Y tế', 'Cảnh sát', 'Cứu hỏa', 'Thu gom rác'];
+  const spending = ['Đường', 'Điện', ...services, 'Chi phí khác', 'Hành chính', 'Trả nợ'];
+  const lines = [
+    ...taxes.map((name, i) => [`Thuế ${name.toLowerCase()}`, budget.taxIncome[i]]),
+    ...spending.map((name, i) => [name, -budget.spendingLines[i]]),
+  ];
   showModal('Ngân sách thành phố', `<div class="budget-values"><div><span>Thu mỗi lượt</span><strong>${formatMoney(budget.income)}</strong></div><div><span>Chi mỗi lượt</span><strong>${formatMoney(budget.spending)}</strong></div><div><span>Nợ còn lại</span><strong>${formatMoney(budget.loanBalance)}</strong></div></div>
   <div class="budget-fields modal-section"><fieldset><legend>Thuế</legend>${taxes.map((name, i) => rateControl(name, budget.taxRates[i], 0, 20, 'tax', i)).join('')}</fieldset>
   <fieldset><legend>Kinh phí dịch vụ</legend>${services.map((name, i) => rateControl(name, budget.funding[i], 50, 150, 'funding', i)).join('')}</fieldset></div>
+  <details class="budget-breakdown modal-section"><summary>Chi tiết thu chi</summary><dl>${lines.map(([label, value]) => `<dt>${label}</dt><dd>${formatMoney(value)}</dd>`).join('')}</dl></details>
   <div class="modal-section"><button id="loan-button" class="secondary" type="button" ${budget.canTakeLoan ? '' : 'disabled'}>Vay ${formatMoney(budget.loanAmount)}</button></div>`);
   $('modal-content').querySelectorAll('input[type="range"]').forEach((input) => {
     input.oninput = () => { input.previousElementSibling.textContent = `${input.value}%`; };

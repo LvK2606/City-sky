@@ -10,7 +10,7 @@
 | `CitySave` | Trình duyệt lưu ba ô bằng IndexedDB. Giao diện mở được JSON snapshot và tệp lưu Unity có trường `city`. Có thể tải snapshot về máy. |
 | `Assets/Editor/XCityWebBuild.cs` | Hỗ trợ xuất WebGL từ Unity khi có Editor, module WebGL và giấy phép. Bản xuất này có template canvas riêng và đồng bộ bản lưu với IndexedDB. |
 
-Bản triển khai mặc định của Vercel dùng C# WebAssembly và Three.js. Các hiệu ứng hình ảnh, mô hình của Unity, phương tiện và người đi bộ dạng hoạt ảnh, âm thanh và hoạt cảnh mở game thuộc bản Unity.
+Bản production tại [city-sky-gamma.vercel.app](https://city-sky-gamma.vercel.app) dùng C# WebAssembly và Three.js. Các hiệu ứng hình ảnh, mô hình của Unity, phương tiện và người đi bộ dạng hoạt ảnh, âm thanh và hoạt cảnh mở game thuộc bản Unity.
 
 ## Chạy và build
 
