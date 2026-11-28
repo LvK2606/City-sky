@@ -1,0 +1,2 @@
+# Alpha 3
+Uses pinned original pure geometry routines from CityChunkRenderer: curb, intersections, road types, road markings, bridges and towers, cliffs, ramps, coastal banks, parks, vegetation and streetlights. GroundPort wrapper avoids Unity objects. Corrected path reconstruction: RoadGraph returns direction indices, not cell indices. Added service view toggle, corrected sky transforms and strengthened browser gate. Coarse distant terrain and full Unity renderer parity are still unverified. Build and smoke tests must pass before release. No APK benchmark available.

@@ -28,20 +28,15 @@ public static partial class Bridge {
  static int Turn(int x,int z,CityCell cell){if(cell.Model==BuildingModel.Harbor&&CitySimulation.TryHarborFacing(x,z,out int t,out _,out _))return t;int[] dx={0,1,0,-1},dz={1,0,-1,0};for(int i=0;i<4;i++){int a=x+dx[i],b=z+dz[i];if(a>=0&&a<512&&b>=0&&b<512&&city.GetCell(a,b).Type==CellType.Road)return i;}return (int)(BuildingMeshFactory.Hash(x,z,99)&3u);}
  static MeshData Export(MeshBuilder b){var m=new Mesh();b.ApplyTo(m);return new(m.Vertices.SelectMany(v=>new[]{v.x,v.y,v.z}).ToArray(),m.Normals.SelectMany(v=>new[]{v.x,v.y,v.z}).ToArray(),m.Colors.SelectMany(c=>new[]{c.r/255f,c.g/255f,c.b/255f,c.a/255f}).ToArray(),m.Triangles.ToArray(),m.Surface.SelectMany(v=>new[]{v.x,v.y}).ToArray());}
  [JSInvokable] public static MeshData Map(){var b=new MeshBuilder();for(int x=0;x<512;x+=4)for(int z=0;z<512;z+=4){int a=x+2,c=z+2;if(!WorldTerrain.IsLand(a,c))continue;float y=WorldTerrain.SurfaceY(a,c)-.035f;var col=Ground(a,c);b.AddFlatQuad(x*4,z*4,(x+4)*4,(z+4)*4,y,col);}return Export(b);}
- static Color32 Ground(int x,int z){float f=WorldTerrain.Vegetation(x,z);return new((byte)(101+f*29),(byte)(143+f*25),(byte)(91+f*18),255);}
- [JSInvokable] public static MeshData Chunk(int cx,int cz,int lod){var b=new MeshBuilder(true);if(cx<0||cz<0||cx>=64||cz>=64)return Export(b);
+ static Color32 Ground(int x,int z)=>GroundPort.Natural(x,z);
+ static bool infoView;
+ [JSInvokable] public static void InfoView(bool enabled){infoView=enabled;for(int i=0;i<4096;i++)dirty.Add(i);}
+ [JSInvokable] public static MeshData Chunk(int cx,int cz,int lod){var b=new MeshBuilder(true);if(cx<0||cz<0||cx>=64||cz>=64)return Export(b);var ground=new GroundPort(city,b,infoView);
  for(int x=cx*8;x<cx*8+8;x++)for(int z=cz*8;z<cz*8+8;z++){
- var cell=city.GetCell(x,z);float y=WorldTerrain.SurfaceY(x,z);float px=x*4,pz=z*4;var center=new Vector3(px+2,y,pz+2);
- if(WorldTerrain.IsLand(x,z)){b.SetFrame(Vector3.zero,0);b.AddFlatQuad(px,pz,px+4,pz+4,y,Ground(x,z));}
- if(cell.Type==CellType.Road){b.SetFrame(Vector3.zero,0);float h=y+.055f;if(city.TryGetBridgeProfile(x,z,out var bp))h=bp.Middle;
- var asphalt=new Color32(72,77,82,255);var curb=new Color32(171,174,167,255);var line=new Color32(231,226,201,255);
- b.AddFlatQuad(px,pz,px+4,pz+4,h,curb);
- var mask=city.Roads.GetConnections(x,z);b.AddFlatQuad(px+.5f,pz+.5f,px+3.5f,pz+3.5f,h+.01f,asphalt);
- if((mask&RoadConnections.West)!=0){b.AddFlatQuad(px,pz+.5f,px+2,pz+3.5f,h+.01f,asphalt);b.AddFlatQuad(px+.18f,pz+1.97f,px+.85f,pz+2.03f,h+.025f,line);}
- if((mask&RoadConnections.East)!=0){b.AddFlatQuad(px+2,pz+.5f,px+4,pz+3.5f,h+.01f,asphalt);b.AddFlatQuad(px+3.15f,pz+1.97f,px+3.82f,pz+2.03f,h+.025f,line);}
- if((mask&RoadConnections.South)!=0){b.AddFlatQuad(px+.5f,pz,px+3.5f,pz+2,h+.01f,asphalt);b.AddFlatQuad(px+1.97f,pz+.18f,px+2.03f,pz+.85f,h+.025f,line);}
- if((mask&RoadConnections.North)!=0){b.AddFlatQuad(px+.5f,pz+2,px+3.5f,pz+4,h+.01f,asphalt);b.AddFlatQuad(px+1.97f,pz+3.15f,px+2.03f,pz+3.82f,h+.025f,line);}
- }else if(cell.Type!=CellType.Empty){int turn=Turn(x,z,cell);if(cell.Level<=0&&cell.Type>=CellType.Residential&&cell.Type<=CellType.Industrial)BuildingMeshFactory.BuildGroundwork(b,x,z,cell.Type,turn,center);else if(lod==0)BuildingMeshFactory.Build(b,x,z,cell,turn,center);else BuildingMeshFactory.BuildOverview(b,cell,turn,center);}
- else if(lod==0&&WorldTerrain.IsLand(x,z)&&WorldTerrain.Vegetation(x,z)>.53f&&BuildingMeshFactory.Hash(x,z,11)%7==0){b.SetFrame(Vector3.zero,0);TreeMeshFactory.AddWildTree(b,center,.75f,BuildingMeshFactory.Hash(x,z,12),WorldTerrain.Vegetation(x,z));}
+ ground.Cell(x,z,lod==0);
+ var cell=city.GetCell(x,z);if(cell.Type==CellType.Empty||cell.Type==CellType.Road||!WorldTerrain.IsLand(x,z))continue;
+ var center=new Vector3((x+.5f)*4,WorldTerrain.SurfaceY(x,z),(z+.5f)*4);int turn=Turn(x,z,cell);
+ if(cell.Level<=0&&cell.Type>=CellType.Residential&&cell.Type<=CellType.Industrial)BuildingMeshFactory.BuildGroundwork(b,x,z,cell.Type,turn,center);
+ else if(lod==0)BuildingMeshFactory.Build(b,x,z,cell,turn,center);else BuildingMeshFactory.BuildOverview(b,cell,turn,center);
  }return Export(b);}
 }

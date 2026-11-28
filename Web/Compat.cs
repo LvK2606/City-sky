@@ -22,7 +22,7 @@ namespace UnityEngine {
  }
  public struct Color32 { public byte r,g,b,a; public Color32(byte r,byte g,byte b,byte a){this.r=r;this.g=g;this.b=b;this.a=a;} public static Color32 Lerp(Color32 x,Color32 y,float t){t=Math.Clamp(t,0,1);return new((byte)(x.r+(y.r-x.r)*t),(byte)(x.g+(y.g-x.g)*t),(byte)(x.b+(y.b-x.b)*t),(byte)(x.a+(y.a-x.a)*t));} }
  public static class Mathf {
-  public const float PI=MathF.PI; public static float Sin(float x)=>MathF.Sin(x); public static float Cos(float x)=>MathF.Cos(x); public static float Abs(float x)=>MathF.Abs(x); public static int Abs(int x)=>Math.Abs(x); public static float Max(float a,float b)=>MathF.Max(a,b); public static int Max(int a,int b)=>Math.Max(a,b); public static float Min(float a,float b)=>MathF.Min(a,b); public static int Min(int a,int b)=>Math.Min(a,b); public static float Clamp(float a,float b,float c)=>Math.Clamp(a,b,c); public static int Clamp(int a,int b,int c)=>Math.Clamp(a,b,c); public static int RoundToInt(float a)=>(int)MathF.Round(a); public static float Lerp(float a,float b,float t)=>a+(b-a)*Math.Clamp(t,0,1); }
+  public const float PI=MathF.PI; public static float Clamp01(float x)=>Math.Clamp(x,0,1); public static float InverseLerp(float a,float b,float x)=>a==b?0:Clamp01((x-a)/(b-a)); public static float Sin(float x)=>MathF.Sin(x); public static float Cos(float x)=>MathF.Cos(x); public static float Abs(float x)=>MathF.Abs(x); public static int Abs(int x)=>Math.Abs(x); public static float Max(float a,float b)=>MathF.Max(a,b); public static int Max(int a,int b)=>Math.Max(a,b); public static float Min(float a,float b)=>MathF.Min(a,b); public static int Min(int a,int b)=>Math.Min(a,b); public static float Clamp(float a,float b,float c)=>Math.Clamp(a,b,c); public static int Clamp(int a,int b,int c)=>Math.Clamp(a,b,c); public static int RoundToInt(float a)=>(int)MathF.Round(a); public static float Lerp(float a,float b,float t)=>a+(b-a)*Math.Clamp(t,0,1); }
  public sealed class Mesh {
   public Rendering.IndexFormat indexFormat; public List<Vector3> Vertices=new(),Normals=new(); public List<Color32> Colors=new(); public List<int> Triangles=new(); public List<Vector2> Surface=new();
   public Vector3[] vertices=>Vertices.ToArray(); public Vector3[] normals=>Normals.ToArray(); public Color32[] colors32=>Colors.ToArray(); public int[] triangles=>Triangles.ToArray();
@@ -32,4 +32,4 @@ namespace UnityEngine {
  public static class Object {public static void Destroy(object o){} }
  public static class Debug { public static void LogError(object value)=>Console.Error.WriteLine(value); }
 }
-namespace XCity { internal static class CityChunkRenderer { internal const float BuildingBase=0.1f; } }
+namespace XCity { internal static class CityChunkRenderer { internal const float BuildingBase=0.1f; internal const float RoadY=0.048f; } }
