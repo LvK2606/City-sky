@@ -6,3 +6,8 @@ test('delta packet with positions only keeps topology absent',()=>{let b=new Uin
 test('layer packet supports 3 separate empty meshes',()=>{const b=new Uint8Array(4+3*16),v=new DataView(b.buffer);v.setUint32(0,0x43534c31,true);for(let p=4;p<b.length;p+=16){v.setUint32(p,12,true);v.setUint32(p+4,0x43534d31,true)}assert.equal(decodeLayers(b).length,3)});
 
 test('truncated layer header fails explicitly',()=>{const b=new Uint8Array(4);new DataView(b.buffer).setUint32(0,0x43534c31,true);assert.throws(()=>decodeLayers(b),/Layer header truncated/)});
+
+import {mergeDynamic} from '../Web/wwwroot/dynamics.mjs';
+test('coalescing preserves topology and color while advancing position',()=>{const p=new Map();const full={id:1,n:3,k:3,flags:7,pos:[1],normal:[2],rgba:[3],indices:[4]};mergeDynamic(p,[full]);mergeDynamic(p,[{id:1,n:3,k:3,flags:1,pos:[5],normal:[6]}]);assert.deepEqual(p.get(1),{...full,pos:[5],normal:[6]});mergeDynamic(p,[{id:1,n:3,k:3,flags:2,rgba:[7]}]);assert.deepEqual(p.get(1),{...full,pos:[5],normal:[6],rgba:[7]});});
+test('coalescing handles invisible groups and requires full topology on reappearance',()=>{const p=new Map();mergeDynamic(p,[{id:2,n:3,k:3,flags:7,pos:[1],normal:[2],rgba:[3],indices:[4]}]);mergeDynamic(p,[{id:2,n:0,k:0,flags:0}]);assert.equal(p.get(2).n,0);assert.throws(()=>mergeDynamic(p,[{id:2,n:3,k:3,flags:1}]),/Topology change/);mergeDynamic(p,[{id:2,n:2,k:0,flags:7,pos:[9],normal:[8],rgba:[7],indices:[]}]);assert.deepEqual(p.get(2).pos,[9]);assert.equal(p.get(2).n,2);});
+test('coalescing does not erase attributes on flags zero',()=>{const p=new Map();const g={id:3,n:3,k:3,flags:2,rgba:[9]};mergeDynamic(p,[g]);mergeDynamic(p,[{id:3,n:3,k:3,flags:0}]);assert.deepEqual(p.get(3),g);});
