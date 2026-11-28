@@ -14,5 +14,27 @@
     "Metadata contains VehicleSystem, CitizenSystem, CityEmergencySystem, ConstructionSystem, WatercraftSystem, HelicopterSystem, IndustrialSmokeSystem, ChunkRenderScheduler, TryBuildBridge and WorldTerrain",
     "Exact RoadGrade string not found in metadata; not proof of absence",
     "No physical device or Android runtime in current container; APK not executed"
-  ]
+  ],
+  "package": "com.nikstudiovn.xcity",
+  "versionName": "0.1.0",
+  "versionCode": 1,
+  "referenceSourceCandidate": "cd7fb87bd3810ce513a632796f4f01f6f995076c",
+  "sourceWorkflow": "https://github.com/nikvn2105/XCity/actions/runs/46100533672",
+  "artifactId": 15247074242,
+  "upstreamArtifactApkSha256": "94f1ff6f07ad9edb0b372843ef213d263867a968d9aae1de124c37a11b5a5eaf",
+  "nativeCodeExactMatch": true,
+  "metadataExactMatch": true,
+  "manifestExactMatch": true,
+  "entryComparison": {
+    "sameNamedEntriesIdentical": 36,
+    "sameNamedEntriesDifferent": 7,
+    "renamedEntriesWithIdenticalBytes": 2
+  },
+  "matchedHashes": {
+    "libil2cpp": "6ad02650a60ad368b2ac77dae85ab4c7edfb4249753346efdcecae47aa5a1273",
+    "libunity": "c95cd66ae73308b8444dd3b9be243828ac0b7391cedfa91ee074bdc05f198f3d",
+    "globalMetadata": "7e6ce6ac48ac278572c78c7816ed88e9f9e97ec49787bf165151461fa14289e5"
+  },
+  "sourceAssociation": "Strong code-level match to cd7fb87; packaged APK byte hash differs; exact rebuild identity not attested",
+  "webSourceCommit": "6ea0cca735e7285b25cd1285d2bbeaf5b9fe1ce1"
 }

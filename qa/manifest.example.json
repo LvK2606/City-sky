@@ -1,6 +1,6 @@
 {
-  "apkSha256": "",
-  "sourceCommit": "6ea0cca735e7285b25cd1285d2bbeaf5b9fe1ce1",
+  "apkSha256": "305e2d02718bbb8b9b67d62987d8ae17dc2bf5e3def151b84d6f00c4c22f94e6",
+  "sourceCommit": "cd7fb87bd3810ce513a632796f4f01f6f995076c",
   "scenes": [],
   "performance": [],
   "stabilityMinutes": 0,
@@ -8,5 +8,6 @@
   "featureParityVerified": false,
   "featureEvidence": "",
   "simulationTraceVerified": false,
-  "simulationTraceEvidence": ""
+  "simulationTraceEvidence": "",
+  "webSourceCommit": "6ea0cca735e7285b25cd1285d2bbeaf5b9fe1ce1"
 }

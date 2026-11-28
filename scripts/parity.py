@@ -15,7 +15,9 @@ def require(ok,message):
 def safe_path(s):
     return (root/s).resolve()
 require(bool(data.get("apkSha256")) and len(data["apkSha256"])==64 and all(c in "0123456789abcdefABCDEF" for c in data["apkSha256"]),"APK SHA-256 missing or invalid")
-require(data.get("sourceCommit")=="6ea0cca735e7285b25cd1285d2bbeaf5b9fe1ce1","Source commit must match pinned reference")
+require(data.get("sourceCommit")=="cd7fb87bd3810ce513a632796f4f01f6f995076c","APK code-level reference commit mismatch")
+require(data.get("webSourceCommit")==data.get("sourceCommit"),"Web and APK source commits differ")
+require(data.get("apkSha256","").lower()=="305e2d02718bbb8b9b67d62987d8ae17dc2bf5e3def151b84d6f00c4c22f94e6","Wrong supplied APK")
 scenes=data.get("scenes",[])
 required={(s,q) for s in ("close-day","close-night","coast-day","far-day") for q in range(4)}
 require(required.issubset({(x.get("name"),x.get("quality")) for x in scenes}),"Missing fixed camera/quality combinations")
