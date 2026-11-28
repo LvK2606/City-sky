@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {decodeChunk} from '../Web/wwwroot/dynamics.mjs';
+test('binary mesh layout and exact coordinates',()=>{const n=3,k=3,b=new Uint8Array(12+4*(n*12+k)),v=new DataView(b.buffer);v.setUint32(0,0x43534d31,true);v.setUint32(4,n,true);v.setUint32(8,k,true);new Float32Array(b.buffer,12,9).set([1,2,3,4,5,6,7,8,9]);new Uint32Array(b.buffer,b.length-12,3).set([0,1,2]);const m=decodeChunk(b);assert.deepEqual([...m.positions],[1,2,3,4,5,6,7,8,9]);assert.deepEqual([...m.indices],[0,1,2]);assert.equal(m.surfaces.length,6);});
+test('invalid packet rejected',()=>assert.throws(()=>decodeChunk(new Uint8Array(12)),/Invalid mesh packet/));

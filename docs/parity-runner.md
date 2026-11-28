@@ -1,0 +1,4 @@
+# Acceptance runner
+Run python -m pip install pillow numpy scikit-image, then python scripts/parity.py qa/manifest.json.
+Manifest must include APK SHA-256, pinned sourceCommit, sixteen scenes (close-day, close-night, coast-day, far-day at levels 0–3) with apkImage/webImage, apkCamera/webCamera, apkSeed/webSeed, apkTime/webTime. Images must have equal dimensions; use original game canvas captures without resampling. Performance records must include apk/web objects with device, resolution, quality, scenario, thermalStart, physicalDevice=true, frameTimesMs (>= 10 minutes). Include 60-minute stabilityMinutes and crashes, featureParityVerified + evidence path and simulationTraceVerified + evidence path. Manual fields are declarations, not automatic device attestation. Empty manifest intentionally fails.
+CI Chromium software evidence uses warm-up and reset, includes long frames, exports raw frame times for a short smoke sample, not an APK benchmark.
