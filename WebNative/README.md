@@ -8,3 +8,5 @@ Implemented as initial port: original rules, building catalogue, map seed, local
 Original project: https://github.com/nikvn2105/XCity (read-only reference). Distribution remains subject to upstream permission and asset licenses.
 
 Phase 2/3 update: original road/bridge/coast/lot/scenery geometry extracted from CityChunkRenderer; near/overview building LOD, original preview city, GLSL water wave port, day/night palette and service overlay. Shader material parity and performance are not yet certified. Browser CI captures populated preview day/night. 
+
+Phase 4 initial: full tax/funding controls, bridge tool, delete slot, and moving vehicles/pedestrians from original mesh factories using the original road graph. Routing is a browser-specific visual approximation (no original per-agent AI, limb/wheel animation or emergency dispatch). It is not full gameplay parity.

@@ -21,6 +21,24 @@ public sealed class CityBridge {
     public sealed record MeshData(float[] Positions,float[] Normals,float[] Colors,float[] Surface,int[] Indices);
     public sealed record ChunkData(string Key,MeshData Ground,MeshData Objects,MeshData Water);
     public sealed record Frame(Stats Stats,int StartX,int StartZ,ChunkData[] Changed,string[] Removed);
+    public sealed record AgentTemplate(MeshData Geometry,float Speed);
+    public sealed record TrafficRoute(int[] Cells,float[] Heights);
+    public sealed record BudgetData(int[] Taxes,int[] Funding,int Income,int Spending,int Loan,int Happiness,int Jobs);
+    [JSInvokable] public BudgetData Budget()=>new(Enum.GetValues<TaxZone>().Select(city.GetTaxRate).ToArray(),Enum.GetValues<BudgetService>().Select(city.GetFunding).ToArray(),city.LastBudget.Income,city.LastBudget.Spending,city.LoanBalance,city.AverageHappiness,city.Jobs);
+    [JSInvokable] public AgentTemplate[] Agents(){
+        var rng=new Random(942);var list=new List<AgentTemplate>();
+        for(int i=0;i<6;i++){var t=VehicleMeshFactory.PickForDistrict(rng,(VehicleCategory)(i%4+1));list.Add(new(FromTemplate(t.Vertices,t.Normals,t.Colors,t.Triangles),t.Speed));}
+        for(int i=0;i<4;i++){var t=CitizenMeshFactory.PickForGroup(rng,(CitizenGroup)i);list.Add(new(FromTemplate(t.Vertices,t.Normals,t.Colors,t.Triangles),t.WalkSpeed));}
+        return list.ToArray();
+    }
+    private static MeshData FromTemplate(Vector3[] p,Vector3[] n,Color32[] c,int[] t)=>new(p.SelectMany(v=>new[]{v.x,v.y,v.z}).ToArray(),n.SelectMany(v=>new[]{v.x,v.y,v.z}).ToArray(),c.SelectMany(v=>new[]{v.r/255f,v.g/255f,v.b/255f,v.a/255f}).ToArray(),Array.Empty<float>(),t);
+    [JSInvokable] public TrafficRoute[] Routes(int x,int z){
+        var roads=new List<int>();for(int a=Math.Max(0,x-22);a<=Math.Min(Size-1,x+22);a++)for(int q=Math.Max(0,z-22);q<=Math.Min(Size-1,z+22);q++)if(Road(a,q)&&city.Roads.GetConnections(a,q)!=RoadConnections.None)roads.Add(a*Size+q);
+        var output=new List<TrafficRoute>();if(roads.Count<2)return output.ToArray();var rng=new Random(x*997+z);
+        for(int i=0;i<36&&output.Count<16;i++){int a=roads[rng.Next(roads.Count)],q=roads[rng.Next(roads.Count)];var path=new List<int>();if(a==q||!city.Roads.TryFindPath(a/Size,a%Size,q/Size,q%Size,path,3000)||path.Count<3)continue;
+            output.Add(new(path.ToArray(),path.Select(p=>city.TryGetBridgeProfile(p/Size,p%Size,out var bp)?bp.Middle+.048f:.048f).ToArray()));}
+        return output.ToArray();
+    }
     private Stats GetStats()=>new(city.Money,city.Population,city.TickCount,city.LastNetIncome,city.ResidentialDemand,city.CommercialDemand,city.IndustrialDemand,city.AverageHappiness,city.Jobs);
     [JSInvokable] public CatalogItem[] Catalog(){
         var list=new List<CatalogItem>{new(1,0,"Đường",100,0),new(2,0,"Khu dân cư",50,0),new(3,0,"Thương mại",50,0),new(4,0,"Công nghiệp",50,0),new(5,0,"Nhà máy điện",1000,0),new(0,0,"Phá bỏ",0,0)};
@@ -88,6 +106,6 @@ public sealed class CityBridge {
     }
     private static MeshData Export(MeshBuilder b){
         var m=new Mesh();b.ApplyTo(m);
-        return new(m.positions.SelectMany(v=>new[]{v.x,v.y,v.z}).ToArray(),m.normals.SelectMany(v=>new[]{v.x,v.y,v.z}).ToArray(),m.colors.SelectMany(v=>new[]{v.r/255f,v.g/255f,v.b/255f,v.a/255f}).ToArray(),m.uv.SelectMany(v=>new[]{v.x,v.y}).ToArray(),m.triangles.ToArray());
+        return new(m.positions.SelectMany(v=>new[]{v.x,v.y,v.z}).ToArray(),m.normalList.SelectMany(v=>new[]{v.x,v.y,v.z}).ToArray(),m.colors.SelectMany(v=>new[]{v.r/255f,v.g/255f,v.b/255f,v.a/255f}).ToArray(),m.uv.SelectMany(v=>new[]{v.x,v.y}).ToArray(),m.triangleList.ToArray());
     }
 }

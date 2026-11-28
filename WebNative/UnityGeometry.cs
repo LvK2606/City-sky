@@ -43,17 +43,19 @@ namespace UnityEngine {
         public static int RoundToInt(float x)=>(int)MathF.Round(x,MidpointRounding.ToEven);
     }
     public struct Vector2Int { public int x,y; public Vector2Int(int x,int y){this.x=x;this.y=y;} }
+    public static class Object { public static void Destroy(object value){} }
     public static class Debug { public static void LogError(object message)=>System.Console.Error.WriteLine(message); }
     public sealed class Mesh {
         public Rendering.IndexFormat indexFormat;
-        internal List<Vector3> positions=new(),normals=new(); internal List<Color32> colors=new();
-        internal List<Vector2> uv=new(); internal List<int> triangles=new();
-        public void Clear(){positions.Clear();normals.Clear();colors.Clear();uv.Clear();triangles.Clear();}
+        internal List<Vector3> positions=new(),normalList=new(); internal List<Color32> colors=new();
+        internal List<Vector2> uv=new(); internal List<int> triangleList=new();
+        public Vector3[] vertices=>positions.ToArray();public Vector3[] normals=>normalList.ToArray();public Color32[] colors32=>colors.ToArray();public int[] triangles=>triangleList.ToArray();
+        public void Clear(){positions.Clear();normalList.Clear();colors.Clear();uv.Clear();triangleList.Clear();}
         public void SetVertices(List<Vector3> v)=>positions=new(v);
-        public void SetNormals(List<Vector3> v)=>normals=new(v);
+        public void SetNormals(List<Vector3> v)=>normalList=new(v);
         public void SetColors(List<Color32> v)=>colors=new(v);
         public void SetUVs(int channel,List<Vector2> v)=>uv=new(v);
-        public void SetTriangles(List<int> v,int submesh)=>triangles=new(v);
+        public void SetTriangles(List<int> v,int submesh)=>triangleList=new(v);
         public void RecalculateBounds(){}
     }
 }
