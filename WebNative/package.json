@@ -1,1 +1,16 @@
-{"name":"xcity-native-web","private":true,"type":"module","scripts":{"build":"esbuild src/game.js --bundle --minify --outfile=wwwroot/game.js --format=iife"},"dependencies":{"@babylonjs/core":"7.0.0"},"devDependencies":{"esbuild":"0.25.0","playwright":"1.51.1"}}
+{
+  "name": "xcity-native-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/game.js --bundle --minify --outfile=wwwroot/game.js --format=iife"
+  },
+  "dependencies": {
+    "@babylonjs/core": "7.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.0",
+    "playwright": "1.51.1",
+    "pngjs": "7.0.0"
+  }
+}
