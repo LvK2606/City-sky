@@ -1,3 +1,4 @@
+import {createCitizenRenderer} from './citizen-instances.mjs';
 // Versioned binary geometry: position/normal, color and index updates are independent.
 const B=globalThis.BABYLON;
 function aligned(raw){return raw.byteOffset%4===0?raw:raw.slice()}
@@ -29,7 +30,8 @@ export function createFrameGate(){
   const dt=playing?Math.min(.1,elapsed*speed):0;steps++;simSeconds+=dt;return dt;
  },reset(){frame=0;claimed=-1;last=null;skipped=steps=simSeconds=0},diagnostics(){return {frame,skipped,steps,simSeconds}}};
 }
-export function createDynamics(scene,mat,makeMesh,call){
+export function createDynamics(scene,mat,makeMesh,call,instances=false){
+ const citizens=instances?createCitizenRenderer(B,scene,mat):null;
  const live=new Map(),colorBuffers=new Map(),pending=new Map(),gate=createFrameGate();
  let busy=false,preview=false,count=0,bytesLast=0,uploadMs=0,bridgeMs=0,packets=0,flushes=0,coalesced=0,pendingPackets=0,uploadedBytes=0,lastUploadedBytes=0;
  function consume(groups){
@@ -72,16 +74,18 @@ export function createDynamics(scene,mat,makeMesh,call){
     const bytes=await call('DynamicFrame',Math.floor(camera.target.x/4),Math.floor(camera.target.z/4),dt,draw,preview);
     bridgeMs=performance.now()-a;bytesLast=bytes.length;
     if(bytes.length){mergeDynamic(pending,decodeDynamic(bytes));packets++;pendingPackets++}
+    if(citizens)citizens.stage(await call('CitizenInstancePacket'));
    }finally{busy=false}
   },
   rendered(){gate.rendered()},
   flush(){
+   citizens?.flush();
    if(!pending.size)return;
    const start=performance.now();lastUploadedBytes=0;consume(pending.values());pending.clear();uploadMs=performance.now()-start;
    flushes++;coalesced+=Math.max(0,pendingPackets-1);pendingPackets=0;uploadedBytes+=lastUploadedBytes;
   },
-  reset(){for(const m of live.values())m.dispose();live.clear();colorBuffers.clear();pending.clear();count=0;gate.reset();packets=flushes=coalesced=pendingPackets=uploadedBytes=lastUploadedBytes=bytesLast=0;uploadMs=bridgeMs=0},
+  reset(){citizens?.reset();for(const m of live.values())m.dispose();live.clear();colorBuffers.clear();pending.clear();count=0;gate.reset();packets=flushes=coalesced=pendingPackets=uploadedBytes=lastUploadedBytes=bytesLast=0;uploadMs=bridgeMs=0},
   count(){return count},
-  diagnostics(){return {groups:count,bytesLast,bridgeMs,uploadMs,gate:gate.diagnostics(),packets,flushes,coalesced,pendingPackets,uploadedBytes,lastUploadedBytes,vertices:[...live.values()].filter(m=>m.isEnabled()).reduce((s,m)=>s+m.getTotalVertices(),0)}}
+  diagnostics(){return {citizenInstances:citizens?.diagnostics()??null,groups:count,bytesLast,bridgeMs,uploadMs,gate:gate.diagnostics(),packets,flushes,coalesced,pendingPackets,uploadedBytes,lastUploadedBytes,vertices:[...live.values()].filter(m=>m.isEnabled()).reduce((s,m)=>s+m.getTotalVertices(),0)}}
  };
 }

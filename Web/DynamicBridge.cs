@@ -9,7 +9,7 @@ public static partial class Bridge {
  static Transform dynamicRoot;
  static ConstructionSystem construction;static VehicleSystem vehicles;static CitizenSystem citizens;static CityEmergencySystem emergencies;static IndustrialSmokeSystem smoke;static HelicopterSystem helicopters;static WatercraftSystem ships;
  static WorldView view;static bool hasView,visible,previewSeed;static readonly Dictionary<int,(int p,int c,int i,int n,int k)> sent=new();static double updateMs,encodeMs;static int packetBytes;
- static void InitDynamics(){dynamicRoot=new Transform();var m=new Material();construction=new ConstructionSystem(city,new BuildingChunkRenderer((x,z)=>dirty.Add((x/8)*64+z/8)),4,m,dynamicRoot);vehicles=new(city,4,m,dynamicRoot);citizens=new(city,4,m,dynamicRoot);emergencies=new(city,4,m,dynamicRoot);smoke=new(city,construction,4,m,dynamicRoot);helicopters=new(city,4,m,dynamicRoot);ships=new(city,4,m,dynamicRoot);vehicles.SetEmergencySystem(emergencies);helicopters.SetEmergencySystem(emergencies);hasView=false;previewSeed=false;visible=false;sent.Clear();}
+ static void InitDynamics(){dynamicRoot=new Transform();var m=new Material();construction=new ConstructionSystem(city,new BuildingChunkRenderer((x,z)=>dirty.Add((x/8)*64+z/8)),4,m,dynamicRoot);vehicles=new(city,4,m,dynamicRoot);citizens=new(city,4,m,dynamicRoot);emergencies=new(city,4,m,dynamicRoot);smoke=new(city,construction,4,m,dynamicRoot);helicopters=new(city,4,m,dynamicRoot);ships=new(city,4,m,dynamicRoot);vehicles.SetEmergencySystem(emergencies);helicopters.SetEmergencySystem(emergencies);hasView=false;previewSeed=false;visible=false;sent.Clear();CitizenInstances.Reset();}
  static void ShutdownDynamics(){construction?.Dispose();vehicles?.Dispose();citizens?.Dispose();emergencies?.Dispose();smoke?.Dispose();helicopters?.Dispose();ships?.Dispose();construction=null;dynamicRoot=null;}
  [JSInvokable] public static byte[] DynamicFrame(int x,int z,float dt,bool draw,bool preview){
  if(dynamicRoot==null)return Array.Empty<byte>();long started=Stopwatch.GetTimestamp();x=Math.Clamp(x,0,511);z=Math.Clamp(z,0,511);var next=new WorldView(x,z);
@@ -24,7 +24,7 @@ public static partial class Bridge {
  Span<int> flagsByGroup=groups<=32?stackalloc int[groups]:new int[groups];
  for(int i=0;i<groups;i++){
  var go=dynamicRoot.Children[i];var mesh=go.Filter?.sharedMesh;
- int n=draw&&go.activeSelf&&mesh!=null?mesh.PositionSpan.Length:0;if(n==0)continue;
+ int n=draw&&go.activeSelf&&mesh!=null&&!(CitizenInstances.Enabled&&go.name=="Citizens")?mesh.PositionSpan.Length:0;if(n==0)continue;
  int k=mesh.IndexSpan.Length;if(mesh.NormalSpan.Length!=n||mesh.ColorSpan.Length!=n)throw new InvalidOperationException("Dynamic mesh attribute mismatch "+go.name);
  bool full=!sent.TryGetValue(i,out var prev)||prev.n!=n||prev.k!=k;
  int flags=(full||prev.p!=mesh.PositionVersion?1:0)|(full||prev.c!=mesh.ColorVersion?2:0)|(full||prev.i!=mesh.IndexVersion?4:0);
@@ -32,7 +32,7 @@ public static partial class Bridge {
  }
  var output=new byte[size];int pos=0;WriteInt(output,ref pos,0x43535932);WriteInt(output,ref pos,groups);
  for(int i=0;i<groups;i++){
- var go=dynamicRoot.Children[i];var mesh=go.Filter?.sharedMesh;int n=draw&&go.activeSelf&&mesh!=null?mesh.PositionSpan.Length:0;int k=n>0?mesh.IndexSpan.Length:0;
+ var go=dynamicRoot.Children[i];var mesh=go.Filter?.sharedMesh;int n=draw&&go.activeSelf&&mesh!=null&&!(CitizenInstances.Enabled&&go.name=="Citizens")?mesh.PositionSpan.Length:0;int k=n>0?mesh.IndexSpan.Length:0;
  int flags=n==0?0:flagsByGroup[i];WriteInt(output,ref pos,i);WriteInt(output,ref pos,n);WriteInt(output,ref pos,k);WriteInt(output,ref pos,flags);
  if(n==0){sent.Remove(i);continue;}
  if((flags&1)!=0){WriteBytes(output,ref pos,MemoryMarshal.AsBytes(mesh.PositionSpan));WriteBytes(output,ref pos,MemoryMarshal.AsBytes(mesh.NormalSpan));}
@@ -42,6 +42,9 @@ public static partial class Bridge {
  if(pos!=size)throw new InvalidOperationException("Dynamic packet size mismatch");
  packetBytes=output.Length;encodeMs=Stopwatch.GetElapsedTime(encode).TotalMilliseconds;return output;
  }
+ [JSInvokable] public static void ConfigureCitizenInstances(bool enabled,bool verify){CitizenInstances.Enabled=enabled;CitizenInstances.Verify=enabled&&verify;CitizenInstances.Reset();}
+ [JSInvokable] public static byte[] CitizenInstancePacket()=>CitizenInstances.Packet(visible);
+ [JSInvokable] public static object CitizenInstanceStats()=>CitizenInstances.Stats();
  [JSInvokable] public static object DynamicStats()=>new{updateMs,encodeMs,packetBytes,groups=dynamicRoot?.Children.Select((g,i)=>new{id=i,name=g.name,vertices=g.Filter?.sharedMesh==null?0:g.Filter.sharedMesh.PositionSpan.Length}).ToArray()};
  static void WriteInt(byte[] buffer,ref int offset,int value){BinaryPrimitives.WriteInt32LittleEndian(buffer.AsSpan(offset,4),value);offset+=4;}
  static void WriteBytes(byte[] buffer,ref int offset,ReadOnlySpan<byte> value){value.CopyTo(buffer.AsSpan(offset,value.Length));offset+=value.Length;}

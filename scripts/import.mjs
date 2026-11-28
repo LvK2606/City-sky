@@ -33,3 +33,6 @@ console.log('Imported '+names.length+' pinned files from '+pin);
  const header='using System; using UnityEngine; namespace XCity { internal sealed class GroundPort { internal const float RoadY=0.048f; internal const float BuildingBase=0.1f;\n';
  const wrapper=await readFile('Web/GroundPort.wrapper.txt','utf8');
  await writeFile('Web/Upstream/GroundPort.cs',header+lines.slice(paletteStart,paletteEnd).join('\n')+'\n'+wrapper+'\n'+extracted.join('\n')+'\n} }\n');
+
+import {patchCitizens} from './patch-citizen-instances.mjs';
+await patchCitizens('Web/Upstream/CitizenSystem.cs');
