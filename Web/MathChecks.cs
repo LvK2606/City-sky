@@ -18,4 +18,5 @@ public static partial class Bridge {
  Check("Binary struct layout",System.Runtime.InteropServices.Marshal.SizeOf<Vector3>()==12&&System.Runtime.InteropServices.Marshal.SizeOf<Color32>()==4);
  return cases;
  }
+ [JSInvokable] public static object TraceChecks(){var snapshot=city.CreateSnapshot();if(!CitySimulation.TryRestore(snapshot,out var a)||!CitySimulation.TryRestore(snapshot,out var b))return new{pass=false,ticks=0,reason="restore failed"};for(int i=0;i<8;i++){a.Tick();b.Tick();}bool pass=System.Text.Json.JsonSerializer.Serialize(a.CreateSnapshot(),Json)==System.Text.Json.JsonSerializer.Serialize(b.CreateSnapshot(),Json);return new{pass,ticks=8,reason=pass?"deterministic":"snapshot mismatch"};}
 }

@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {planChunks,unityCamera} from '../Web/wwwroot/core.mjs';
+test('near detail depends on altitude and quality',()=>{const target={x:1024,z:1024},eye={x:1024,y:20,z:1000};const a=planChunks(eye,target,2,new Map());assert.ok(a.some(c=>c.lod===0));assert.ok(a.some(c=>c.lod===1));assert.equal(new Set(a.map(c=>c.key)).size,a.length);assert.ok(planChunks({...eye,y:160},target,2,new Map()).every(c=>c.lod===1))});
+test('buffered frustum excludes irrelevant chunks, retains target neighborhood',()=>{const t={x:1024,z:1024},e={...t,y:20};let a=planChunks(e,t,2,new Map(),[{x:1,y:0,z:0,d:-1100}]);assert.ok(a.length>0);assert.ok(a.every(c=>c.x>=31));});
+test('Unity camera conversion',()=>{const c=unityCamera(0,0);assert.ok(Math.abs(c.alpha+Math.PI/2)<1e-9);assert.ok(Math.abs(c.beta-Math.PI/2)<1e-9)});
