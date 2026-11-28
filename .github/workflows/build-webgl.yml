@@ -1,0 +1,100 @@
+name: Build and verify XCity WebGL
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Assets/**'
+      - 'Packages/**'
+      - 'ProjectSettings/**'
+      - 'Tests/**'
+      - '.github/workflows/build-webgl.yml'
+      - '.github/scripts/webgl-smoke.cjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: xcity-webgl-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Simulation and compile tests
+        run: |
+          dotnet test Tests/XCity.Simulation.Tests/XCity.Simulation.Tests.csproj --nologo
+          dotnet build Tests/XCity.CompileCheck/XCity.CompileCheck.csproj --nologo
+      - name: Build Unity WebGL
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: 2022.3.47f1
+          targetPlatform: WebGL
+          buildName: XCity
+          buildsPath: build
+          versioning: None
+      - name: Locate and validate WebGL build
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo chown -R "$(id -u):$(id -g)" build
+          html="$(find build/WebGL -name index.html -print -quit)"
+          test -n "$html"
+          mkdir -p web-dist
+          cp -a "$(dirname "$html")/." web-dist/
+          test -s web-dist/index.html
+          test -n "$(find web-dist/Build -name '*.wasm' -size +0c -print -quit)"
+          test -n "$(find web-dist/Build -name '*.data' -size +0c -print -quit)"
+          touch web-dist/.nojekyll
+      - uses: actions/upload-artifact@v4
+        with:
+          name: XCity-WebGL
+          path: web-dist/
+          if-no-files-found: error
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Browser smoke test
+        run: |
+          npm install --no-save --package-lock=false playwright@1.51.1
+          npx playwright install --with-deps chromium
+          python3 -m http.server 8765 --directory web-dist > web-server.log 2>&1 &
+          node .github/scripts/webgl-smoke.cjs
+      - name: Upload browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: XCity-WebGL-browser-evidence
+          path: |
+            webgl-evidence/
+            web-server.log
+          if-no-files-found: warn
+      - name: Prepare Pages
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web-dist
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish verified build
+        id: deployment
+        uses: actions/deploy-pages@v4

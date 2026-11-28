@@ -10,3 +10,7 @@ Artifacts, rồi đính kèm trực tiếp vào GitHub pre-release của cùng t
 
 Build từ nhánh dùng phiên bản trong Unity và mã commit ngắn, ví dụ
 `XCity-v0.1.0-f324ea5.apk`.
+
+## WebGL (City-sky)
+
+Build and verification: [GitHub Actions](https://github.com/LvK2606/City-sky/actions/workflows/build-webgl.yml). See [WebGL port notes](docs/webgl-port.md) for setup, limitations and acceptance gates. Upstream: [XCity](https://github.com/nikvn2105/XCity).

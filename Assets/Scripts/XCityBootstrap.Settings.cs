@@ -68,12 +68,14 @@ namespace XCity
             ApplyPostProcessing(_graphicsLevel);
 
             // Rendering fewer pixels is the biggest GPU saving on a 2796x1290 panel. Preview captures keep their size.
+#if !UNITY_WEBGL || UNITY_EDITOR
             if (_previewOutput == null && !Application.isEditor)
             {
                 int longSide = Mathf.Max(Display.main.systemWidth, Display.main.systemHeight);
                 int shortSide = Mathf.Min(Display.main.systemWidth, Display.main.systemHeight);
                 Screen.SetResolution(Mathf.RoundToInt(longSide * renderScale), Mathf.RoundToInt(shortSide * renderScale), true);
             }
+#endif
         }
 
         private void SetGraphicsLevel(int level)

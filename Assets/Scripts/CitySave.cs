@@ -1,6 +1,9 @@
 using System;
 using System.IO;
 using System.Threading.Tasks;
+#if UNITY_WEBGL && !UNITY_EDITOR
+using System.Runtime.InteropServices;
+#endif
 
 namespace XCity
 {
@@ -37,6 +40,17 @@ namespace XCity
             public Task<bool> Pending = Task.FromResult(true);
 
             public SaveSlot(string path) => Path = path;
+        }
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+        [DllImport("__Internal")]
+        private static extern void XCityFlushStorage();
+#endif
+        private static void FlushWebStorage()
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            XCityFlushStorage();
+#endif
         }
 
         private readonly string _directory;
@@ -86,6 +100,7 @@ namespace XCity
                     if (HasSave(1) || (!File.Exists(legacy.Path) && !File.Exists(legacy.Backup)))
                     {
                         File.WriteAllText(done, "");
+                        FlushWebStorage();
                         return true;
                     }
                     File.WriteAllText(pending, "");
@@ -97,6 +112,7 @@ namespace XCity
                 AddLegacyHeader(slot.Path, defaultName);
                 AddLegacyHeader(slot.Backup, defaultName);
                 File.Move(pending, done);
+                FlushWebStorage();
                 return true;
             }
             catch (Exception ex) when (IsSaveError(ex))
@@ -235,6 +251,12 @@ namespace XCity
             if (!slot.Pending.IsCompleted) return false;
             CitySnapshot snapshot = city.CreateSnapshot();
             CitySaveSummary summary = Summarize(city, name, DateTime.UtcNow);
+#if UNITY_WEBGL && !UNITY_EDITOR
+            // WebGL has no managed worker threads. Keep the original snapshot and save format.
+            bool written = WriteSnapshot(slot, snapshot, summary);
+            slot.Pending = Task.FromResult(written);
+            return written;
+#else
             // JsonUtility supports worker threads with a private snapshot.
             slot.Pending = Task.Run(() =>
             {
@@ -246,6 +268,7 @@ namespace XCity
                 }
             });
             return true;
+#endif
         }
 
         private CitySaveSummary Summarize(CitySimulation city, string name, DateTime savedAt) =>
@@ -269,6 +292,7 @@ namespace XCity
                 else
                     File.Move(slot.Temporary, slot.Path);
                 slot.PrimaryValid = true;
+                FlushWebStorage();
                 return true;
             }
             catch (Exception ex) when (IsSaveError(ex))
@@ -299,6 +323,7 @@ namespace XCity
                 File.Delete(slot.Path);
                 slot.PrimaryValid = false;
                 slot.Pending = Task.FromResult(true);
+                FlushWebStorage();
                 return true;
             }
             catch (Exception ex) when (IsSaveError(ex))
