@@ -16,6 +16,16 @@ public sealed class CityBridge {
     [JSInvokable] public bool Bridge(int x,int z,int tx,int tz)=>Inside(x,z)&&Inside(tx,tz)&&city.TryBuildBridge(x,z,tx,tz);
     [JSInvokable] public void Funding(int service,int rate){if(Enum.IsDefined(typeof(BudgetService),service))city.SetFunding((BudgetService)service,rate);}
     [JSInvokable] public void ResetView()=>visible.Clear();
+    [JSInvokable] public string TerrainAtlas(){
+        var rgba=new byte[Size*Size*4];
+        for(int z=0;z<Size;z++)for(int x=0;x<Size;x++){
+            bool land=WorldTerrain.IsLand(x,z);float veg=WorldTerrain.Vegetation(x,z);
+            var color=land?Color32.Lerp(new Color32(79,115,77,255),new Color32(111,144,92,255),veg):new Color32(39,92,123,255);
+            if(land&&(!WorldTerrain.IsLand(x+1,z)||!WorldTerrain.IsLand(x-1,z)||!WorldTerrain.IsLand(x,z+1)||!WorldTerrain.IsLand(x,z-1)))color=Color32.Lerp(color,new Color32(200,184,142,255),.65f);
+            int i=(z*Size+x)*4;rgba[i]=color.r;rgba[i+1]=color.g;rgba[i+2]=color.b;rgba[i+3]=255;
+        }
+        return Convert.ToBase64String(rgba);
+    }
     public sealed record Stats(int Money,int Population,long Tick,int Income,int Residential,int Commercial,int Industrial,int Happiness,int Jobs);
     public sealed record CatalogItem(int Type,int Model,string Name,int Cost,int Unlock);
     public sealed record MeshData(float[] Positions,float[] Normals,float[] Colors,float[] Surface,int[] Indices);
@@ -77,7 +87,7 @@ public sealed class CityBridge {
         var needed=new HashSet<string>();var changed=new List<ChunkData>();
         for(int cx=Math.Max(0,x/Chunk-radius);cx<=Math.Min(Size/Chunk-1,x/Chunk+radius);cx++)
         for(int cz=Math.Max(0,z/Chunk-radius);cz<=Math.Min(Size/Chunk-1,z/Chunk+radius);cz++){
-            string key=$"{cx}:{cz}";needed.Add(key);bool full=Math.Abs(cx-x/Chunk)<=1&&Math.Abs(cz-z/Chunk)<=1;ulong sig=Signature(cx,cz)^(full?1UL:0UL)^(overlay?(ulong)city.TickCount*127UL:0UL);
+            string key=$"{cx}:{cz}";needed.Add(key);int near=radius>=3?2:1;bool full=Math.Abs(cx-x/Chunk)<=near&&Math.Abs(cz-z/Chunk)<=near;ulong sig=Signature(cx,cz)^(full?1UL:0UL)^(overlay?(ulong)city.TickCount*127UL:0UL);
             if(visible.TryGetValue(key,out var previous)&&previous==sig)continue;
             changed.Add(Render(cx,cz,key,full));visible[key]=sig;
         }

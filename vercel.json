@@ -1,0 +1,17 @@
+{
+  "framework": null,
+  "installCommand": "npm --prefix WebNative install --no-audit --no-fund",
+  "buildCommand": "bash WebNative/build-vercel.sh",
+  "outputDirectory": "native-publish/wwwroot",
+  "headers": [
+    {
+      "source": "/_framework/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600"
+        }
+      ]
+    }
+  ]
+}
