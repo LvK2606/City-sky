@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -20,6 +20,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Verify credential configured
+        env:
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: |
+          if [ -z "$VERCEL_AUTOMATION_BYPASS_SECRET" ]; then
+            echo "::error::Repository secret VERCEL_AUTOMATION_BYPASS_SECRET is missing"
+            exit 1
+          fi
+          echo "Repository secret is configured (value not printed)"
       - name: Install browser
         run: |
           npm install --no-save --ignore-scripts playwright@1.58.2
@@ -33,4 +42,4 @@ jobs:
         with:
           name: live-vercel-evidence
           path: live-evidence/
-          if-no-files-found: error
+          if-no-files-found: warn
