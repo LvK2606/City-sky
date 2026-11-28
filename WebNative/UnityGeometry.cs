@@ -36,9 +36,14 @@ namespace UnityEngine {
         public static float Max(float a,float b)=>MathF.Max(a,b); public static int Max(int a,int b)=>Math.Max(a,b);
         public static float Min(float a,float b)=>MathF.Min(a,b); public static int Min(int a,int b)=>Math.Min(a,b);
         public static float Sin(float a)=>MathF.Sin(a); public static float Cos(float a)=>MathF.Cos(a); public static float Abs(float a)=>MathF.Abs(a);
+        public static float Clamp01(float v)=>Math.Clamp(v,0f,1f);
+        public static float Round(float v)=>MathF.Round(v);
+        public static float InverseLerp(float a,float b,float v)=>a==b?0:Clamp01((v-a)/(b-a));
         public static float Lerp(float a,float b,float t)=>a+(b-a)*Math.Clamp(t,0f,1f);
         public static int RoundToInt(float x)=>(int)MathF.Round(x,MidpointRounding.ToEven);
     }
+    public struct Vector2Int { public int x,y; public Vector2Int(int x,int y){this.x=x;this.y=y;} }
+    public static class Debug { public static void LogError(object message)=>System.Console.Error.WriteLine(message); }
     public sealed class Mesh {
         public Rendering.IndexFormat indexFormat;
         internal List<Vector3> positions=new(),normals=new(); internal List<Color32> colors=new();

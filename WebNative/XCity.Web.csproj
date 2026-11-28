@@ -10,6 +10,6 @@
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="8.0.11" />
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="8.0.11" PrivateAssets="all" />
     <Compile Include="../Assets/Scripts/CitySimulation*.cs" Link="Original/%(Filename)%(Extension)" />
-    <Compile Include="../Assets/Scripts/WorldTerrain.cs;../Assets/Scripts/MapGenerator*.cs;../Assets/Scripts/RoadGraph.cs;../Assets/Scripts/UiText.cs;../Assets/Scripts/MeshBuilder.cs;../Assets/Scripts/BuildingMeshFactory.cs;../Assets/Scripts/IndustrialMeshFactory.cs;../Assets/Scripts/TreeMeshFactory.cs" Link="Original/%(Filename)%(Extension)" />
+    <Compile Include="../Assets/Scripts/WorldTerrain.cs;../Assets/Scripts/MapGenerator*.cs;../Assets/Scripts/RoadGraph.cs;../Assets/Scripts/UiText.cs;../Assets/Scripts/MeshBuilder.cs;../Assets/Scripts/BuildingMeshFactory.cs;../Assets/Scripts/IndustrialMeshFactory.cs;../Assets/Scripts/TreeMeshFactory.cs;../Assets/Scripts/XCityPreviewCity.cs" Link="Original/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

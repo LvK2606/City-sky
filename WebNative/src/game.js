@@ -1,4 +1,18 @@
-import {Engine,Scene,ArcRotateCamera,Vector3,Color3,Color4,HemisphericLight,DirectionalLight,ShadowGenerator,Mesh,VertexData,StandardMaterial,DefaultRenderingPipeline,PointerEventTypes} from '@babylonjs/core';
+import {Engine,Scene,ArcRotateCamera,Vector3,Color3,Color4,HemisphericLight,DirectionalLight,ShadowGenerator,Mesh,VertexData,StandardMaterial,DefaultRenderingPipeline,PointerEventTypes,ShaderMaterial,Effect} from '@babylonjs/core';
+// GLSL port of the original XCityWater high-quality wave equations.
+// Shore mask is supplied in vertex color; original texture filtering is not yet replicated.
+Effect.ShadersStore.xcityWaterVertexShader=`precision highp float;
+attribute vec3 position;attribute vec4 color;uniform mat4 worldViewProjection;uniform mat4 world;varying vec3 p;varying float shore;
+void main(){p=(world*vec4(position,1.)).xyz;shore=color.r;gl_Position=worldViewProjection*vec4(position,1.);}`;
+Effect.ShadersStore.xcityWaterFragmentShader=`precision highp float;
+varying vec3 p;varying float shore;uniform vec3 cameraPosition,sunDir,horizon,zenith,deep,shallow;uniform float time,night;
+void main(){vec3 view=normalize(cameraPosition-p);float fade=1.-smoothstep(55.,210.,distance(cameraPosition,p));
+float p1=p.x*.72+p.z*.41+time*1.45,p2=p.x*-.58+p.z*.96-time*1.18,p3=p.x*.31-p.z*1.12+time*1.68;
+float dx=cos(p1)*.026-cos(p2)*.020+cos(p3)*.012,dz=cos(p1)*.015+cos(p2)*.032-cos(p3)*.022;
+float wave=sin(p1)*.42+sin(p2)*.35+sin(p3)*.23;vec3 n=normalize(vec3(dx*fade,1.,dz*fade));
+vec3 albedo=mix(deep,shallow,smoothstep(.08,.88,shore));float foam=smoothstep(.86,.97,shore+wave*.035*fade)*(1.-night*.55);albedo=mix(albedo,vec3(.80,.88,.90),foam*.58);
+vec3 lit=albedo*(.55+.75*max(dot(n,sunDir),0.));float fresnel=pow(max(1.-max(dot(n,view),0.),.0001),3.8);
+lit=mix(lit,mix(zenith,horizon,.65),fresnel*(.42+.12*fade));lit+=vec3(pow(max(dot(n,normalize(sunDir+view)),.0001),64.)*fade*.26);gl_FragColor=vec4(mix(lit,horizon,smoothstep(110.,420.,distance(cameraPosition,p))),1.);}`;
 const $=id=>document.getElementById(id);
 const say=s=>{$('notice').textContent=s;};
 const db=()=>new Promise((ok,no)=>{const r=indexedDB.open('xcity-native',1);r.onupgradeneeded=()=>r.result.createObjectStore('cities');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);});
@@ -9,18 +23,32 @@ const call=(name,...args)=>dotnet.invokeMethodAsync(name,...args);
 const canvas=$('world'),engine=new Engine(canvas,true,{preserveDrawingBuffer:true,stencil:true});
 const scene=new Scene(engine);scene.clearColor=new Color4(.50,.69,.79,1);
 const camera=new ArcRotateCamera('camera',-Math.PI/2,1.0,105,new Vector3(0,0,0),scene);
-camera.lowerRadiusLimit=12;camera.upperRadiusLimit=145;camera.upperBetaLimit=1.45;camera.lowerBetaLimit=.25;camera.wheelDeltaPercentage=.025;camera.panningSensibility=70;camera.attachControl(canvas,true);
+camera.lowerRadiusLimit=12;camera.upperRadiusLimit=235;camera.upperBetaLimit=1.45;camera.lowerBetaLimit=.25;camera.wheelDeltaPercentage=.025;camera.panningSensibility=70;camera.attachControl(canvas,true);
 const ambient=new HemisphericLight('ambient',new Vector3(.2,1,.1),scene);ambient.intensity=.65;
 const sun=new DirectionalLight('sun',new Vector3(-.45,-1,-.5),scene);sun.intensity=1.05;
-const shadows=new ShadowGenerator(1024,sun);shadows.usePercentageCloserFiltering=true;shadows.bias=.001;
-const pipeline=new DefaultRenderingPipeline('post',true,scene,[camera]);pipeline.samples=2;pipeline.fxaaEnabled=true;
+const shadows=new ShadowGenerator(2048,sun);shadows.usePercentageCloserFiltering=true;shadows.bias=.001;
+const pipeline=new DefaultRenderingPipeline('post',true,scene,[camera]);pipeline.samples=2;pipeline.fxaaEnabled=true;pipeline.bloomEnabled=true;pipeline.bloomThreshold=.85;pipeline.bloomWeight=.15;pipeline.bloomKernel=32;
 const material=new StandardMaterial('original vertex colors',scene);material.diffuseColor=Color3.White();material.specularColor=new Color3(.07,.07,.07);material.backFaceCulling=false;
+const waterMat=new ShaderMaterial('water',scene,{vertex:'xcityWater',fragment:'xcityWater'},{attributes:['position','color'],uniforms:['worldViewProjection','world','cameraPosition','time','night','sunDir','horizon','zenith','deep','shallow']});waterMat.backFaceCulling=false;
 const chunks=new Map();let tool=null,roadStart=null,paused=false,busy=false,stats=null,lastAnchor='',timer;
 function dispose(key){let pair=chunks.get(key);if(pair){pair.forEach(m=>{shadows.removeShadowCaster(m);m.dispose();});chunks.delete(key);}}
 function clear(){for(const k of [...chunks.keys()])dispose(k);lastAnchor='';}
-function make(name,d,object){if(!d.indices.length)return null;const mesh=new Mesh(name,scene);const v=new VertexData();v.positions=d.positions;v.normals=d.normals;v.colors=d.colors;v.indices=d.indices;if(d.surface.length)v.uvs2=d.surface;v.applyToMesh(mesh);mesh.material=material;mesh.hasVertexAlpha=false;mesh.receiveShadows=true;mesh.isPickable=!object;if(object)shadows.addShadowCaster(mesh);return mesh;}
-function show(s){stats=s;$('money').textContent='₫ '+s.money.toLocaleString('vi-VN');$('pop').textContent='Dân '+s.population;$('tick').textContent='Tick '+s.tick;$('demand').textContent='R/C/I '+[s.residential,s.commercial,s.industrial].join('/');}
-async function frame(force=false){const x=Math.max(0,Math.min(511,Math.floor(camera.target.x/4))),z=Math.max(0,Math.min(511,Math.floor(camera.target.z/4)));const key=Math.floor(x/8)+':'+Math.floor(z/8);if(!force&&key===lastAnchor)return;const f=await call('View',x,z,2);for(const k of f.removed)dispose(k);for(const c of f.changed){dispose(c.key);chunks.set(c.key,[make('ground:'+c.key,c.ground,false),make('objects:'+c.key,c.objects,true)].filter(Boolean));}show(f.stats);lastAnchor=key;}
+function make(name,d,object,water=false){if(!d.indices.length)return null;const mesh=new Mesh(name,scene);const v=new VertexData();v.positions=d.positions;v.normals=d.normals;v.colors=d.colors;v.indices=d.indices;if(d.surface.length)v.uvs2=d.surface;v.applyToMesh(mesh);mesh.material=water?waterMat:material;mesh.hasVertexAlpha=false;mesh.receiveShadows=!water;mesh.isPickable=!object;if(object)shadows.addShadowCaster(mesh);return mesh;}
+const clamp=x=>Math.max(0,Math.min(1,x));const mix=(a,b,t)=>Color3.Lerp(new Color3(...a),new Color3(...b),t);
+function atmosphere(){
+const mode=$('light').value,t=mode==='day'?.44:mode==='sunset'?.737:mode==='night'?.92:(.43+(stats?.tick||0)*1.5/600)%1;
+const elev=-Math.cos(t*Math.PI*2),day=clamp((elev+.08)/.42),band=Math.exp(-Math.pow((elev-.08)/.18,2));
+const fog=mix([.06,.10,.18],[.71,.84,.90],day);const horizon=Color3.Lerp(fog,new Color3(.88,.58,.42),band*.82*day);
+const zenith=Color3.Lerp(mix([.02,.04,.09],[.24,.50,.82],day),new Color3(.22,.27,.52),band*.8*day);
+const pitch=(elev>=-.05?12+52*clamp(elev):26+26*clamp(-elev))*Math.PI/180,yaw=(-34+(t-.5)*110)*Math.PI/180;
+sun.direction=new Vector3(Math.sin(yaw)*Math.cos(pitch),-Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));
+sun.diffuse=Color3.Lerp(mix([.42,.54,.82],[1,.96,.88],day),new Color3(1,.58,.32),band*.85*day);sun.intensity=.34+.64*day+band*.08;
+ambient.intensity=.25+.4*day;scene.clearColor=new Color4(horizon.r,horizon.g,horizon.b,1);
+scene.fogMode=Scene.FOGMODE_LINEAR;scene.fogStart=110;scene.fogEnd=420;scene.fogColor=horizon;
+waterMat.setFloat('night',1-day);waterMat.setColor3('horizon',horizon);waterMat.setColor3('zenith',zenith);waterMat.setColor3('deep',Color3.Lerp(mix([.05,.12,.22],[.14,.34,.48],day),new Color3(.24,.29,.40),band*.55*day));waterMat.setColor3('shallow',Color3.Lerp(mix([.08,.18,.28],[.20,.50,.54],day),new Color3(.36,.40,.46),band*.55*day));waterMat.setVector3('sunDir',sun.direction.scale(-1));
+}
+function show(s){stats=s;atmosphere();$('money').textContent='₫ '+s.money.toLocaleString('vi-VN');$('pop').textContent='Dân '+s.population;$('tick').textContent='Tick '+s.tick;$('demand').textContent='R/C/I '+[s.residential,s.commercial,s.industrial].join('/');}
+async function frame(force=false){const x=Math.max(0,Math.min(511,Math.floor(camera.target.x/4))),z=Math.max(0,Math.min(511,Math.floor(camera.target.z/4)));const radius=camera.radius>155?4:camera.radius>90?3:2;const key=Math.floor(x/8)+':'+Math.floor(z/8)+':'+radius;if(!force&&key===lastAnchor)return;const f=await call('View',x,z,radius);for(const k of f.removed)dispose(k);for(const c of f.changed){dispose(c.key);chunks.set(c.key,[make('ground:'+c.key,c.ground,false),make('objects:'+c.key,c.objects,true),make('water:'+c.key,c.water,false,true)].filter(Boolean));}show(f.stats);lastAnchor=key;}
 async function center(){const [x,z]=await call('Start');camera.setTarget(new Vector3(x*4+2,0,z*4+2));await frame(true);}
 async function serial(fn){if(busy)return false;busy=true;try{return await fn();}catch(e){console.error(e);say(String(e));return false;}finally{busy=false;}}
 function select(t,button){tool=t;roadStart=null;for(const b of document.querySelectorAll('footer button'))b.classList.remove('active');button.classList.add('active');say(t?t.name:'Camera: kéo để xoay, chuột phải để di chuyển, cuộn để zoom.');}
@@ -34,10 +62,11 @@ $('save').onclick=()=>serial(async()=>{await store($('slot').value,await call('S
 $('load').onclick=()=>serial(async()=>{const s=await store($('slot').value);if(!s||!await call('Load',s)){say('Ô lưu trống hoặc dữ liệu không hợp lệ');return;}clear();await center();say('Đã tải thành phố');});
 $('loan').onclick=()=>serial(async()=>{say(await call('Loan')?'Đã vay':'Không thể vay');await frame(true);});
 $('tax').onchange=()=>serial(()=>call('Tax',0,Number($('tax').value)));
+$('light').onchange=atmosphere;let overlay=false;$('overlay').onclick=()=>serial(async()=>{overlay=!overlay;await call('Overlay',overlay);clear();await frame(true);});$('preview').onclick=()=>serial(async()=>{paused=true;const [x,z]=await call('Preview');clear();camera.setTarget(new Vector3(x*4+2,0,z*4+2));await frame(true);say('Thành phố mẫu gốc XCity — dùng để đối chiếu hình ảnh');});
 await center();$('status').textContent='';window.xcityReady=true;
-engine.runRenderLoop(()=>scene.render());window.addEventListener('resize',()=>engine.resize());
+engine.runRenderLoop(()=>{waterMat.setFloat('time',performance.now()/1000);waterMat.setVector3('cameraPosition',camera.position);scene.render();});window.addEventListener('resize',()=>engine.resize());
 timer=setInterval(()=>serial(async()=>{if(!paused){show(await call('Tick'));await frame(true);}else await frame();}),1500);
 // Diagnostic API uses exactly the same C# bridge and renderer as UI.
-window.xcity={stats:()=>stats,geometry:()=>({chunks:chunks.size,vertices:scene.meshes.reduce((n,m)=>n+m.getTotalVertices(),0)}),start:()=>call('Start'),build:(...args)=>serial(async()=>{const ok=await call('Build',...args);await frame(true);return ok;}),pause:()=>{paused=true;},save:()=>call('Save')};
+window.xcity={stats:()=>stats,geometry:()=>({chunks:chunks.size,vertices:scene.meshes.reduce((n,m)=>n+m.getTotalVertices(),0)}),start:()=>call('Start'),build:(...args)=>serial(async()=>{const ok=await call('Build',...args);await frame(true);return ok;}),pause:()=>{paused=true;},save:()=>call('Save'),preview:()=>serial(async()=>{paused=true;const [x,z]=await call('Preview');clear();camera.setTarget(new Vector3(x*4+2,0,z*4+2));await frame(true);return {stats,geometry:window.xcity.geometry()};})};
 }catch(e){window.xcityError=String(e);$('status').textContent='Lỗi khởi động: '+e;console.error(e);}
 };

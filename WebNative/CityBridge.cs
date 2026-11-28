@@ -10,10 +10,16 @@ public sealed class CityBridge {
     private readonly Dictionary<string,ulong> visible=new();
     private static readonly JsonSerializerOptions Json=new(){IncludeFields=true};
     private const int Size=CitySimulation.GridSize, Chunk=8;
+    private bool overlay;
+    [JSInvokable] public void Overlay(bool enabled){overlay=enabled;visible.Clear();}
+    [JSInvokable] public int[] Preview(){WorldTerrain.Use(MapSpec.Classic);city=XCityPreviewCity.Create();visible.Clear();return new[]{256,256};}
+    [JSInvokable] public bool Bridge(int x,int z,int tx,int tz)=>Inside(x,z)&&Inside(tx,tz)&&city.TryBuildBridge(x,z,tx,tz);
+    [JSInvokable] public void Funding(int service,int rate){if(Enum.IsDefined(typeof(BudgetService),service))city.SetFunding((BudgetService)service,rate);}
+    [JSInvokable] public void ResetView()=>visible.Clear();
     public sealed record Stats(int Money,int Population,long Tick,int Income,int Residential,int Commercial,int Industrial,int Happiness,int Jobs);
     public sealed record CatalogItem(int Type,int Model,string Name,int Cost,int Unlock);
     public sealed record MeshData(float[] Positions,float[] Normals,float[] Colors,float[] Surface,int[] Indices);
-    public sealed record ChunkData(string Key,MeshData Ground,MeshData Objects);
+    public sealed record ChunkData(string Key,MeshData Ground,MeshData Objects,MeshData Water);
     public sealed record Frame(Stats Stats,int StartX,int StartZ,ChunkData[] Changed,string[] Removed);
     private Stats GetStats()=>new(city.Money,city.Population,city.TickCount,city.LastNetIncome,city.ResidentialDemand,city.CommercialDemand,city.IndustrialDemand,city.AverageHappiness,city.Jobs);
     [JSInvokable] public CatalogItem[] Catalog(){
@@ -48,48 +54,37 @@ public sealed class CityBridge {
         unchecked { for(int x=cx*Chunk-1;x<cx*Chunk+Chunk+1;x++)for(int z=cz*Chunk-1;z<cz*Chunk+Chunk+1;z++){if(!Inside(x,z))continue;var c=city.GetCell(x,z);hash=(hash^(uint)c.Type)*1099511628211UL;hash=(hash^(uint)c.Model)*1099511628211UL;hash=(hash^(uint)c.Level)*1099511628211UL;hash=(hash^(uint)BitConverter.SingleToInt32Bits(c.Height))*1099511628211UL;hash=(hash^(uint)city.Roads.GetConnections(x,z))*1099511628211UL;}}
         return hash;
     }
-    [JSInvokable] public Frame View(int x,int z,int radius=2){
-        x=Math.Clamp(x,0,Size-1);z=Math.Clamp(z,0,Size-1);radius=Math.Clamp(radius,1,2);
+    [JSInvokable] public Frame View(int x,int z,int radius){
+        x=Math.Clamp(x,0,Size-1);z=Math.Clamp(z,0,Size-1);radius=Math.Clamp(radius,1,4);
         var needed=new HashSet<string>();var changed=new List<ChunkData>();
         for(int cx=Math.Max(0,x/Chunk-radius);cx<=Math.Min(Size/Chunk-1,x/Chunk+radius);cx++)
         for(int cz=Math.Max(0,z/Chunk-radius);cz<=Math.Min(Size/Chunk-1,z/Chunk+radius);cz++){
-            string key=$"{cx}:{cz}";needed.Add(key);ulong sig=Signature(cx,cz);
+            string key=$"{cx}:{cz}";needed.Add(key);bool full=Math.Abs(cx-x/Chunk)<=1&&Math.Abs(cz-z/Chunk)<=1;ulong sig=Signature(cx,cz)^(full?1UL:0UL)^(overlay?(ulong)city.TickCount*127UL:0UL);
             if(visible.TryGetValue(key,out var previous)&&previous==sig)continue;
-            changed.Add(Render(cx,cz,key));visible[key]=sig;
+            changed.Add(Render(cx,cz,key,full));visible[key]=sig;
         }
         var removed=visible.Keys.Where(k=>!needed.Contains(k)).ToArray();foreach(var k in removed)visible.Remove(k);
         return new(GetStats(),WorldTerrain.Start.X,WorldTerrain.Start.Z,changed.ToArray(),removed);
     }
-    private ChunkData Render(int cx,int cz,string key){
-        var ground=new MeshBuilder();var objects=new MeshBuilder(true);
+    private ChunkData Render(int cx,int cz,string key,bool full){
+        var ground=new MeshBuilder();var objects=new MeshBuilder(true);var water=new MeshBuilder();
+        var streets=new NativeSurfaceGeometry(city);
         for(int x=cx*Chunk;x<(cx+1)*Chunk;x++)for(int z=cz*Chunk;z<(cz+1)*Chunk;z++){
             var c=city.GetCell(x,z);float wx=x*4f,wz=z*4f;var center=new Vector3(wx+2,0,wz+2);
-            ground.SetFrame(Vector3.zero,0);objects.SetFrame(Vector3.zero,0);
             if(!WorldTerrain.IsLand(x,z)){
-                ground.AddFlatQuad(wx,wz,wx+4,wz+4,-1.05f,new Color32(63,122,147,255));
-                if(c.Type==CellType.Road)ground.AddFlatQuad(wx,wz,wx+4,wz+4,0.05f,new Color32(62,73,84,255));
-                continue;
+                float shore=0;for(int dx=-2;dx<=2;dx++)for(int dz=-2;dz<=2;dz++)
+                    if(WorldTerrain.IsLand(x+dx,z+dz))shore=Math.Max(shore,1f-(Math.Abs(dx)+Math.Abs(dz))/5f);
+                byte mask=(byte)(shore*255);
+                water.AddFlatQuad(wx,wz,wx+4,wz+4,-1.05f,new Color32(mask,mask,mask,255));
             }
-            float veg=WorldTerrain.Vegetation(x,z);
-            var grass=Color32.Lerp(new(79,115,77,255),new(111,144,92,255),veg);
-            if(!WorldTerrain.IsLand(x+1,z)||!WorldTerrain.IsLand(x-1,z)||!WorldTerrain.IsLand(x,z+1)||!WorldTerrain.IsLand(x,z-1))grass=Color32.Lerp(grass,new(200,184,142,255),0.72f);
-            ground.AddFlatQuad(wx,wz,wx+4,wz+4,0,grass);
-            if(c.Type==CellType.Road){
-                var asphalt=new Color32(62,73,84,255);var paint=new Color32(240,231,200,255);
-                ground.AddFlatQuad(wx,wz,wx+4,wz+4,0.025f,asphalt);
-                if(Road(x,z+1)||Road(x,z-1))ground.AddFlatQuad(wx+1.96f,wz+1.3f,wx+2.04f,wz+2.7f,0.035f,paint);
-                if(Road(x+1,z)||Road(x-1,z))ground.AddFlatQuad(wx+1.3f,wz+1.96f,wx+2.7f,wz+2.04f,0.035f,paint);
-            } else if(c.Level>0)BuildingMeshFactory.Build(objects,x,z,c,Turn(x,z,c),center);
-            else if(c.Type!=CellType.Empty){
-                var tint=c.Type==CellType.Residential?new Color32(82,154,90,255):c.Type==CellType.Commercial?new Color32(73,134,194,255):new Color32(198,172,75,255);
-                ground.AddFlatQuad(wx+0.1f,wz+0.1f,wx+3.9f,wz+3.9f,0.01f,tint);
-                if(city.GetZoneStatus(x,z)==ZoneStatus.WaitingForDevelopment)BuildingMeshFactory.BuildGroundwork(objects,x,z,c.Type,Turn(x,z,c),center);
-            } else {
-                uint seed=BuildingMeshFactory.Hash(x,z,41);
-                if(veg>0.45f&&seed%5==0)TreeMeshFactory.AddWildTree(objects,center,0.78f+(seed>>24)/255f*0.44f,seed,veg);
-            }
+            streets.Emit(ground,objects,x,z,full,overlay);
+            if(c.Level>0 && c.Type!=CellType.Road){
+                if(full)BuildingMeshFactory.Build(objects,x,z,c,Turn(x,z,c),center);
+                else BuildingMeshFactory.BuildOverview(objects,c,Turn(x,z,c),center);
+            }else if(full&&c.Type!=CellType.Empty&&c.Type!=CellType.Road&&city.GetZoneStatus(x,z)==ZoneStatus.WaitingForDevelopment)
+                BuildingMeshFactory.BuildGroundwork(objects,x,z,c.Type,Turn(x,z,c),center);
         }
-        return new(key,Export(ground),Export(objects));
+        return new(key,Export(ground),Export(objects),Export(water));
     }
     private static MeshData Export(MeshBuilder b){
         var m=new Mesh();b.ApplyTo(m);
