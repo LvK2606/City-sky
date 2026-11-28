@@ -36,3 +36,6 @@ console.log('Imported '+names.length+' pinned files from '+pin);
 
 import {patchCitizens} from './patch-citizen-instances.mjs';
 await patchCitizens('Web/Upstream/CitizenSystem.cs');
+
+import {patchVehicles} from './patch-vehicle-instances.mjs';
+await patchVehicles('Web/Upstream/VehicleSystem.cs');

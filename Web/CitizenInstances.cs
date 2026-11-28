@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.IO;
+using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 using UnityEngine;
 using XCity;
 namespace CitySky;
@@ -52,14 +54,18 @@ internal static class CitizenInstances {
   }
  }
  public static byte[] Packet(bool visible){
-  using var stream=new MemoryStream();using var w=new BinaryWriter(stream);
-  w.Write(0x43494E31);w.Write(visible?parts.Count(p=>p.Matrices.Count>0):0);
+  int count=0,size=8;
+  if(visible)foreach(var p in parts){if(p.Matrices.Count==0)continue;count++;size=checked(size+24+p.Matrices.Count*4+(p.Sent?0:p.V.Length*28+p.I.Length*4));}
+  var data=new byte[size];int offset=0;
+  void Int(int x){BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(offset,4),x);offset+=4;}
+  void Copy(ReadOnlySpan<byte> x){x.CopyTo(data.AsSpan(offset));offset+=x.Length;}
+  Int(0x43494E31);Int(count);
   if(visible)foreach(var p in parts){if(p.Matrices.Count==0)continue;
-   w.Write(p.Id);w.Write(p.Kind);w.Write(p.Sent?0:1);w.Write(p.V.Length);w.Write(p.I.Length);w.Write(p.Matrices.Count/16);
-   if(!p.Sent){foreach(var v in p.V){w.Write(v.x);w.Write(v.y);w.Write(v.z);}foreach(var n in p.N){w.Write(n.x);w.Write(n.y);w.Write(n.z);}foreach(var c in p.C){w.Write(c.r);w.Write(c.g);w.Write(c.b);w.Write(c.a);}foreach(int i in p.I)w.Write(i);p.Sent=true;}
-   foreach(float x in p.Matrices)w.Write(x);
+   Int(p.Id);Int(p.Kind);Int(p.Sent?0:1);Int(p.V.Length);Int(p.I.Length);Int(p.Matrices.Count/16);
+   if(!p.Sent){Copy(MemoryMarshal.AsBytes(p.V.AsSpan()));Copy(MemoryMarshal.AsBytes(p.N.AsSpan()));Copy(MemoryMarshal.AsBytes(p.C.AsSpan()));Copy(MemoryMarshal.AsBytes(p.I.AsSpan()));p.Sent=true;}
+   Copy(MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(p.Matrices)));
   }
-  var data=stream.ToArray();bytes=data.Length;return data;
+  if(offset!=size)throw new InvalidOperationException("Instance packet size mismatch");bytes=size;return data;
  }
  public static object Stats()=>new{enabled=Enabled,verify=Verify,agents,templates=templates.Count,groups=parts.Count,frames,checkedVertices,maxPositionError,maxNormalError,bytes,sourceVertices=parts.Sum(p=>p.V.Length*(p.Matrices.Count/16)),sourceTriangles=parts.Sum(p=>p.I.Length/3*(p.Matrices.Count/16))};
 }
