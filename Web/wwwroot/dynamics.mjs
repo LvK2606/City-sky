@@ -67,8 +67,8 @@ export function createDynamics(scene,mat,makeMesh,call,instances=false){
  }
  return {
   setPreview(v){preview=v},
-  async refresh(camera,quality,playing,speed){
-   if(busy)return;const dt=gate.claim(performance.now(),playing,speed);if(dt===null)return;busy=true;
+  async refresh(camera,quality,playing,speed,fixedDt=null){
+   if(busy)return;const dt=fixedDt??gate.claim(performance.now(),playing,speed);if(dt===null)return;busy=true;
    try{
     const draw=camera.position.y<64,a=performance.now();
     const bytes=await call('DynamicFrame',Math.floor(camera.target.x/4),Math.floor(camera.target.z/4),dt,draw,preview);

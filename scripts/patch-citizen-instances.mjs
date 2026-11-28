@@ -13,5 +13,7 @@ export async function patchCitizens(file){
                 Vector3[] srcV = tpl.Vertices;`);
  edit('                    vertCursor++;\n                }\n            }','                    vertCursor++;\n                }\n                if (instancePoses != null) CitySky.CitizenInstances.Compare(tpl,instancePoses,_renderVertices,_renderNormals,referenceStart);\n            }');
  edit('            if (_topologyDirty)\n            {\n                _mesh.Clear();','            if (CitySky.CitizenInstances.Enabled && !CitySky.CitizenInstances.Verify) return;\n            if (_topologyDirty)\n            {\n                _mesh.Clear();');
- await writeFile(file,head+s);
+ const patchedHead=head.replace('            RenderCitizens();','            if (!CitySky.CitizenInstances.Enabled) RenderCitizens();');
+ if(patchedHead===head)throw Error('Citizen simulation/render separation anchor missing');
+ await writeFile(file,patchedHead+'internal void RenderForWeb() => RenderCitizens();\n        '+s);
 }

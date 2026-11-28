@@ -18,6 +18,7 @@ public static partial class Bridge {
  if(draw!=visible){visible=draw;vehicles.SetVisible(draw);citizens.SetVisible(draw);emergencies.SetVisible(draw);smoke.SetVisible(draw);helicopters.SetVisible(draw);ships.SetVisible(draw);construction.SetVisible(draw);}
  dt=Math.Clamp(dt,0,.1f);construction.Update(dt,draw,view);
  if(draw&&dt>0){emergencies.Update(dt);vehicles.Update(dt);citizens.Update(dt);smoke.Update(dt);helicopters.Update(dt);ships.Update(dt);}
+ if(draw&&CitizenInstances.Enabled)citizens.RenderForWeb();
  updateMs=Stopwatch.GetElapsedTime(started).TotalMilliseconds;long encode=Stopwatch.GetTimestamp();
  // Plan exact length before allocating; retain protocol and full/delta semantics.
  int groups=dynamicRoot.Children.Count, size=checked(8+16*groups);
@@ -45,7 +46,7 @@ public static partial class Bridge {
  [JSInvokable] public static void ConfigureCitizenInstances(bool enabled,bool verify){CitizenInstances.Enabled=enabled;CitizenInstances.Verify=enabled&&verify;CitizenInstances.Reset();}
  [JSInvokable] public static byte[] CitizenInstancePacket()=>CitizenInstances.Packet(visible);
  [JSInvokable] public static object CitizenInstanceStats()=>CitizenInstances.Stats();
- [JSInvokable] public static object DynamicStats()=>new{updateMs,encodeMs,packetBytes,groups=dynamicRoot?.Children.Select((g,i)=>new{id=i,name=g.name,vertices=g.Filter?.sharedMesh==null?0:g.Filter.sharedMesh.PositionSpan.Length}).ToArray()};
+ [JSInvokable] public static object DynamicStats()=>new{updateMs,encodeMs,packetBytes,groups=dynamicRoot?.Children.Select((g,i)=>new{id=i,name=g.name,vertices=g.Filter?.sharedMesh==null?0:g.Filter.sharedMesh.PositionSpan.Length,triangles=g.Filter?.sharedMesh==null?0:g.Filter.sharedMesh.IndexSpan.Length/3}).ToArray()};
  static void WriteInt(byte[] buffer,ref int offset,int value){BinaryPrimitives.WriteInt32LittleEndian(buffer.AsSpan(offset,4),value);offset+=4;}
  static void WriteBytes(byte[] buffer,ref int offset,ReadOnlySpan<byte> value){value.CopyTo(buffer.AsSpan(offset,value.Length));offset+=value.Length;}
  static int MeshBytes(MeshData m){int n=m.Positions.Length/3;if(m.Positions.Length!=n*3||m.Normals.Length!=n*3||m.Colors.Length!=n*4||m.Surfaces.Length!=n*2)throw new InvalidOperationException("Mesh attribute count mismatch");return checked(12+4*(n*12+m.Indices.Length));}

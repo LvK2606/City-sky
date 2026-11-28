@@ -19,7 +19,7 @@ export function expandShadow(positions,normals,indices,matrices){
  return {positions:p,normals:q,indices:ix};
 }
 export function createCitizenRenderer(B,scene,mat){
- const templates=new Map(),meshes=new Map();let pending=null,stats={groups:0,instances:0,vertices:0,bytes:0,shadowGroups:0,ready:false};
+ const templates=new Map(),meshes=new Map(),matrixBuffers=new Map();let pending=null,stats={groups:0,instances:0,vertices:0,bytes:0,shadowGroups:0,ready:false};
  function attributes(g,count=1){const colors=new Float32Array(g.n*4*count),alpha=new Float32Array(g.n*count);for(let j=0;j<count;j++)for(let i=0;i<g.n;i++){const a=i*4,b=(j*g.n+i)*4;colors[b]=g.rgba[a]/255;colors[b+1]=g.rgba[a+1]/255;colors[b+2]=g.rgba[a+2]/255;colors[b+3]=1;alpha[j*g.n+i]=g.rgba[a+3]/255}return {colors,alpha}}
  function build(g,count=1,shadow=null){
   const m=new B.Mesh('citizen-instance-'+g.id,scene),a=attributes(g,count),v=new B.VertexData();
@@ -32,13 +32,13 @@ export function createCitizenRenderer(B,scene,mat){
   flush(){if(!pending)return;const active=new Set();let vertices=0,instances=0,shadowGroups=0;
    for(const g of pending){const tpl=templates.get(g.id);let m=meshes.get(g.id);active.add(g.id);vertices+=g.n*g.instances;instances+=g.instances;
     if(g.kind===6){shadowGroups++;const d=expandShadow(tpl.positions,tpl.normals,tpl.indices,g.matrices);if(!m||m.getTotalVertices()!==g.n*g.instances){m?.dispose();m=build(tpl,g.instances,d);meshes.set(g.id,m)}else m.updateVerticesData(B.VertexBuffer.PositionKind,d.positions,false);}
-    else{if(!m){m=build(tpl);meshes.set(g.id,m)}m.thinInstanceSetBuffer('matrix',g.matrices,16,false);m.thinInstanceCount=g.instances}
+    else{if(!m){m=build(tpl);meshes.set(g.id,m)}let buf=matrixBuffers.get(g.id);if(!buf||buf.length<g.matrices.length){buf=new Float32Array(16*2**Math.ceil(Math.log2(g.instances)));buf.set(g.matrices);matrixBuffers.set(g.id,buf);m.thinInstanceSetBuffer('matrix',buf,16,false);m.thinInstanceCount=g.instances}else{buf.set(g.matrices);m.thinInstanceCount=g.instances;m.thinInstanceBufferUpdated('matrix')}}
     if(!m.isEnabled())m.setEnabled(true);
    }
    for(const [id,m] of meshes)if(!active.has(id)&&m.isEnabled())m.setEnabled(false);
-   stats={...stats,groups:pending.length,instances,vertices,shadowGroups,ready:[...meshes.values()].filter(m=>m.isEnabled()).every(m=>m.material.isReady(m))};pending=null;
+   stats={...stats,groups:pending.length,instances,vertices,shadowGroups,ready:[...meshes.values()].filter(m=>m.isEnabled()).every(m=>m.material.isReady(m,m.hasThinInstances))};pending=null;
   },
-  reset(){for(const m of meshes.values())m.dispose();meshes.clear();templates.clear();pending=null;stats={groups:0,instances:0,vertices:0,bytes:0,shadowGroups:0,ready:false}},
-  diagnostics(){return {...stats,templates:templates.size,ready:[...meshes.values()].filter(m=>m.isEnabled()).every(m=>m.material.isReady(m))}}
+  reset(){for(const m of meshes.values())m.dispose();meshes.clear();templates.clear();matrixBuffers.clear();pending=null;stats={groups:0,instances:0,vertices:0,bytes:0,shadowGroups:0,ready:false}},
+  diagnostics(){return {...stats,templates:templates.size,ready:[...meshes.values()].filter(m=>m.isEnabled()).every(m=>m.material.isReady(m,m.hasThinInstances))}}
  };
 }

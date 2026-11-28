@@ -13,7 +13,7 @@ internal static class CitizenInstances {
   }
   public Vector3 Direction(Vector3 v)=>X*v.x+Y*v.y+Z*v.z;
   public Vector3 Point(Vector3 v)=>T+Direction(v);
-  public void Append(List<float> m){m.AddRange(new[]{X.x,X.y,X.z,0f,Y.x,Y.y,Y.z,0f,Z.x,Z.y,Z.z,0f,T.x,T.y,T.z,1f});}
+  public void Append(List<float> m){m.Add(X.x);m.Add(X.y);m.Add(X.z);m.Add(0);m.Add(Y.x);m.Add(Y.y);m.Add(Y.z);m.Add(0);m.Add(Z.x);m.Add(Z.y);m.Add(Z.z);m.Add(0);m.Add(T.x);m.Add(T.y);m.Add(T.z);m.Add(1);}
  }
  sealed class Part {
   public int Id,Kind;public Vector3[] V,N;public Color32[] C;public int[] I;
